@@ -573,6 +573,7 @@ export const useAppStore = create<AppState & AppActions>()(
         const state = get();
 
         // --- Attachment Uploading ---
+        const localAttachments = [...attachments]; // Keep a copy with base64 for the API call
         const uploadPromises = attachments.map(async (file) => {
             const blob = await (await fetch(file.dataUrl)).blob();
             const filePath = `users/${user.id}/attachments/${uuidv4()}-${file.name}`;
@@ -587,12 +588,14 @@ export const useAppStore = create<AppState & AppActions>()(
             id: uuidv4(),
             role: Role.USER,
             content: prompt,
-            parts: [{ text: prompt }, ...attachments.map(a => ({ inlineData: { mimeType: a.mimeType, data: a.dataUrl.split(',')[1] } }))],
+            parts: [{ text: prompt }, ...localAttachments.map(a => ({ inlineData: { mimeType: a.mimeType, data: a.dataUrl.split(',')[1] } }))],
             attachments: uploadedAttachments,
         };
         
         const isFirstMessage = activeChat.messages.length === 0;
         const newTitle = isFirstMessage ? prompt.substring(0, 50) + (prompt.length > 50 ? '...' : '') : activeChat.title;
+
+        const chatHistoryForApi = activeChat.messages;
 
         // Update local state immediately for responsiveness
         const newChatHistory = updateActiveChat(get(), chat => {
@@ -602,27 +605,195 @@ export const useAppStore = create<AppState & AppActions>()(
         });
         set({ chatHistory: newChatHistory });
         
-        // Save updated chat to Firestore (without large base64 parts)
         const chatToSave = newChatHistory.find(c => c.id === state.activeChatId)!;
         const chatDocRef = doc(db, "users", user.id, "chats", chatToSave.id);
         const chatForFirestore = { ...chatToSave, messages: chatToSave.messages.map(m => ({...m, parts: []})) };
         await setDoc(chatDocRef, chatForFirestore, { merge: true });
         
-        // Continue with API call logic...
         const isProModel = state.selectedModel === Model.GEMINI_2_5_PRO;
+        const activeBaseModel = state.selectedModel.startsWith('sourceset-') ? Model.GEMINI_2_5_FLASH : state.selectedModel as Model;
+        const isTextToImageModel = [Model.IMAGEN_4_0_GENERATE_001, Model.IMAGEN_4_0_ULTRA_GENERATE_001, Model.IMAGEN_4_0_FAST_GENERATE_001, Model.IMAGEN_3_0_GENERATE_002].includes(activeBaseModel);
+        const isVideoModel = [Model.VEO_2_0_GENERATE_001, Model.VEO_3_0_GENERATE_PREVIEW, Model.VEO_3_0_FAST_GENERATE_PREVIEW].includes(activeBaseModel);
 
         try {
-            // ... [The rest of the sendMessage logic (image gen, video gen, RAG, etc.) remains largely the same]
-            // ... It will use the `userMessage` object which contains the base64 data for the API call.
-            // ... When responses are received, they will also be uploaded if they are files,
-            // ... and the chat document will be updated again in Firestore.
+             if (state.isImageToolActive && isTextToImageModel) {
+                const modelMessage: ChatMessage = { id: uuidv4(), role: Role.MODEL, content: 'Generating images...', parts: [], attachments: [], isThinking: true };
+                set(s => ({ chatHistory: updateActiveChat(s, c => { c.messages.push(modelMessage); }) }));
+                
+                const response = await generateImage({
+                    prompt: prompt,
+                    model: activeBaseModel,
+                    numberOfImages: state.numberOfImages,
+                    aspectRatio: state.aspectRatio,
+                    negativePrompt: state.negativePrompt,
+                    seed: state.seed,
+                    signal: get().abortController!.signal,
+                });
+
+                const generatedAttachments: Attachment[] = [];
+                if (response.generatedImages) {
+                    for (const img of response.generatedImages) {
+                         if (img.image?.imageBytes) {
+                            const dataUrl = `data:image/png;base64,${img.image.imageBytes}`;
+                            const blob = await (await fetch(dataUrl)).blob();
+                            const filePath = `users/${user.id}/attachments/${uuidv4()}.png`;
+                            const storageRef = ref(storage, filePath);
+                            await uploadBytes(storageRef, blob);
+                            const downloadURL = await getDownloadURL(storageRef);
+                            generatedAttachments.push({ name: `generated_image_${Date.now()}.png`, mimeType: 'image/png', dataUrl: downloadURL, storagePath: filePath });
+                        }
+                    }
+                }
+
+                set(s => ({ chatHistory: updateActiveChat(s, c => {
+                    const lastMsg = c.messages[c.messages.length - 1];
+                    lastMsg.content = `Generated ${generatedAttachments.length} image(s).`;
+                    lastMsg.attachments = generatedAttachments;
+                    lastMsg.isThinking = false;
+                })}));
+                get()._addUsage(activeBaseModel, 0, 0, generatedAttachments.length, 0);
+
+            } else if (state.isVideoToolActive && isVideoModel) {
+                const modelMessage: ChatMessage = { id: uuidv4(), role: Role.MODEL, content: 'Generating video... this may take a few minutes.', parts: [], isThinking: true };
+                set(s => ({ chatHistory: updateActiveChat(s, c => { c.messages.push(modelMessage); }) }));
+
+                const videoAttachment = await generateVideo({
+                    prompt,
+                    model: activeBaseModel,
+                    imageAttachment: localAttachments.find(a => a.mimeType.startsWith('image/')),
+                    signal: get().abortController?.signal,
+                });
+                
+                const blob = await (await fetch(videoAttachment.dataUrl)).blob();
+                const filePath = `users/${user.id}/attachments/${uuidv4()}-${videoAttachment.name}`;
+                const storageRef = ref(storage, filePath);
+                await uploadBytes(storageRef, blob);
+                const downloadURL = await getDownloadURL(storageRef);
+                const uploadedVideoAttachment = { ...videoAttachment, dataUrl: downloadURL, storagePath: filePath };
+
+
+                set(s => ({ chatHistory: updateActiveChat(s, c => {
+                    const lastMsg = c.messages[c.messages.length - 1];
+                    lastMsg.content = 'Video generated successfully.';
+                    lastMsg.attachments = [uploadedVideoAttachment];
+                    lastMsg.isThinking = false;
+                })}));
+                get()._addUsage(activeBaseModel, 0, 0, 0, 1);
+            } else {
+                let finalPrompt = prompt;
+                let finalSystemInstruction = state.systemInstruction;
+                let citations: ChatMessage['citations'] = [];
+
+                if (state.selectedModel.startsWith('sourceset-')) {
+                    const sourceSetId = state.selectedModel;
+                    const [queryVector] = await embeddingService.embedContent([prompt]);
+                    const contextChunks = await vectorStoreService.findSimilarChunks(sourceSetId, queryVector, 5);
+
+                    if (contextChunks.length > 0) {
+                        const contextText = contextChunks.map((c, i) => `[Reference ${i+1} from ${c.sourceFileName}] ${c.content}`).join('\n\n');
+                        finalPrompt = `Based ONLY on the following context, answer the user's question.\n\nContext:\n${contextText}\n\nUser Question: ${prompt}`;
+                        finalSystemInstruction = "You are an expert Q&A assistant. Answer the user's question based *only* on the provided text context. Cite the reference number(s) (e.g., [Reference 1]) for every piece of information you use in your answer. If the answer is not in the context, say 'I cannot answer this based on the provided sources.'";
+                        citations = contextChunks.map(c => ({ sourceName: c.sourceFileName, content: c.content }));
+                    }
+                }
+
+                const modelMessage: ChatMessage = { id: uuidv4(), role: Role.MODEL, content: '', parts: [], isThinking: true, isParsingReasoning: true, citations };
+                set(s => ({ chatHistory: updateActiveChat(s, c => { c.messages.push(modelMessage); }) }));
+                
+                const stream = generateResponseStream({
+                    prompt: finalPrompt,
+                    attachments: localAttachments,
+                    history: chatHistoryForApi,
+                    model: state.selectedModel,
+                    systemInstruction: finalSystemInstruction,
+                    temperature: state.temperature,
+                    maxOutputTokens: state.maxOutputTokens || undefined,
+                    topP: state.topP,
+                    topK: state.topK,
+                    useGoogleSearch: state.isDeepResearchToggled,
+                    isCodeInterpreterActive: state.isCodeInterpreterActive,
+                    useCodeExecution: state.useCodeExecution,
+                    useThinking: state.useThinking,
+                    useThinkingBudget: state.useThinkingBudget,
+                    thinkingBudget: state.thinkingBudget,
+                    isProModel: isProModel,
+                    responseSchema: state.useStructuredOutput ? JSON.parse(state.responseSchema) : undefined,
+                    signal: get().abortController!.signal,
+                });
+                
+                for await (const chunk of stream) {
+                    set(s => ({
+                        chatHistory: updateActiveChat(s, c => {
+                            const lastMsg = c.messages[c.messages.length - 1];
+                            if (chunk.text) lastMsg.content += chunk.text;
+                            
+                            // FIX: The 'thoughts' property is nested inside the 'reasoning' object on a Candidate.
+                            const thoughts = (chunk.candidates?.[0] as any)?.reasoning?.thoughts;
+                            if (thoughts) {
+                                lastMsg.reasoning = thoughts;
+                                if(lastMsg.isParsingReasoning && lastMsg.content) {
+                                  lastMsg.isParsingReasoning = false;
+                                }
+                            } else {
+                                lastMsg.isThinking = false;
+                                lastMsg.isParsingReasoning = false;
+                            }
+
+                            const functionCall = chunk.candidates?.[0]?.content?.parts.find(p => p.functionCall)?.functionCall;
+                            if (functionCall?.name === 'codeExecution' && functionCall.args?.code) {
+                                lastMsg.codeToExecute = (lastMsg.codeToExecute || '') + functionCall.args.code;
+                            }
+                            
+                            const groundingMeta = chunk.candidates?.[0]?.groundingMetadata;
+                            if (groundingMeta?.groundingChunks) {
+                                lastMsg.groundingChunks = groundingMeta.groundingChunks;
+                            }
+
+                            const imagePart = chunk.candidates?.[0]?.content?.parts.find(p => p.inlineData && p.inlineData.mimeType.startsWith('image/'));
+                            if (imagePart && imagePart.inlineData) {
+                                lastMsg.attachments = lastMsg.attachments || [];
+                                const dataUrl = `data:${imagePart.inlineData.mimeType};base64,${imagePart.inlineData.data}`;
+                                const attachment: Attachment = { name: `edited_image_${Date.now()}.png`, mimeType: imagePart.inlineData.mimeType, dataUrl: dataUrl };
+                                lastMsg.attachments.push(attachment);
+                            }
+                        })
+                    }));
+                }
+            }
         } catch (error: any) {
-            // ... [Error handling]
+            if (error.name !== 'AbortError') {
+              console.error('Error during sendMessage:', error);
+              const errorMessage = `An error occurred: ${error.message || 'Please check the console for details.'}`;
+              set(s => ({ chatHistory: updateActiveChat(s, c => {
+                let lastMsg = c.messages[c.messages.length - 1];
+                if (lastMsg.role !== Role.MODEL) {
+                    const errorMsg: ChatMessage = { id: uuidv4(), role: Role.MODEL, content: errorMessage, parts: [] };
+                    c.messages.push(errorMsg);
+                } else {
+                    lastMsg.content = errorMessage;
+                    lastMsg.isThinking = false;
+                }
+              })}));
+            }
         } finally {
             set({ isLoading: false, abortController: null });
-            // Final update to Firestore after model response
             const finalChatState = getActiveChat(get());
             if (finalChatState) {
+                // Upload any newly generated attachments from the model to Firebase
+                const lastMessage = finalChatState.messages[finalChatState.messages.length - 1];
+                if (lastMessage.role === Role.MODEL && lastMessage.attachments) {
+                    const uploadPromises = lastMessage.attachments.map(async (att) => {
+                        if (att.storagePath) return att; // Already uploaded
+                        const blob = await (await fetch(att.dataUrl)).blob();
+                        const filePath = `users/${user.id}/attachments/${uuidv4()}-${att.name}`;
+                        const storageRef = ref(storage, filePath);
+                        await uploadBytes(storageRef, blob);
+                        const downloadURL = await getDownloadURL(storageRef);
+                        return { ...att, dataUrl: downloadURL, storagePath: filePath };
+                    });
+                    lastMessage.attachments = await Promise.all(uploadPromises);
+                }
+
                 const finalChatForFirestore = { ...finalChatState, messages: finalChatState.messages.map(m => ({...m, parts: []})) };
                 await setDoc(chatDocRef, finalChatForFirestore, { merge: true });
             }
