@@ -1,21 +1,24 @@
 import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
-import { X, Code, Eye, RefreshCw, RotateCcw, RotateCw, SquareTerminal, Smartphone, Expand, Shrink, Play, Loader2 } from 'lucide-react';
+import { X, Code, Eye, RefreshCw, RotateCcw, RotateCw, SquareTerminal, Smartphone, Expand, Shrink, Play, Loader2, ChevronUp, ChevronDown } from 'lucide-react';
 import Editor, { OnMount } from '@monaco-editor/react';
-import { Project, FileSystemNode } from '../types';
-
-declare global {
-    interface Window {
-        loadPyodide: (config: { indexURL: string }) => Promise<any>;
-    }
-}
+import { Project, FileSystemNode, initialFiles } from '../types';
 
 export interface StreamingTarget {
     filePath: string;
     code: string;
 }
 
+const uuidv4 = () => {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+    var r = (Math.random() * 16) | 0,
+      v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+};
+
+
 const flattenFiles = (nodes: { [key: string]: FileSystemNode }, path = ''): { [key: string]: string } => {
-    let flat: {[key: string]: string} = {};
+    let flat: {[key:string]: string} = {};
     for (const key in nodes) {
         const newPath = path ? `${path}/${key}` : key;
         const node = nodes[key];
@@ -73,20 +76,19 @@ const CodeInterpreterPanel: React.FC<CodeInterpreterPanelProps> = ({
   const [activeTab, setActiveTab] = useState<'preview' | 'code' | 'output'>('preview');
   const [previewKey, setPreviewKey] = useState(0);
   const debounceTimeout = useRef<number | null>(null);
-  const [isConsoleOpen, setIsConsoleOpen] = useState(true);
-  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [isConsoleOpen, setIsConsoleOpen] = useState(false);
+  const [isConsoleExpanded, setIsConsoleExpanded] = useState(false);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const editorRef = useRef<any>(null);
   const [consoleError, setConsoleError] = useState<{ message: string; stack?: string } | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
   const [displayedCode, setDisplayedCode] = useState('');
   const [isPreviewMobile, setIsPreviewMobile] = useState(false);
+  const [mobileZoom, setMobileZoom] = useState(1.0);
   
   // Python execution state
-  const [pyodide, setPyodide] = useState<any>(null);
-  const [isPyodideLoading, setIsPyodideLoading] = useState(false);
   const [consoleOutput, setConsoleOutput] = useState<string[]>([]);
   const [isPythonRunning, setIsPythonRunning] = useState(false);
-
 
   const fileType = useMemo(() => {
     if (!activeFilePath) return 'unsupported';
@@ -94,28 +96,6 @@ const CodeInterpreterPanel: React.FC<CodeInterpreterPanelProps> = ({
     if (['.html', '.tsx', '.jsx', '.css', '.js', '.ts'].some(ext => activeFilePath.endsWith(ext))) return 'web';
     return 'unsupported';
   }, [activeFilePath]);
-
-  useEffect(() => {
-    const loadPyodide = async () => {
-        if (window.loadPyodide && !pyodide && !isPyodideLoading) {
-            setIsPyodideLoading(true);
-            try {
-                console.log("Loading Pyodide...");
-                const py = await window.loadPyodide({
-                    indexURL: "https://cdn.jsdelivr.net/pyodide/v0.25.1/full/"
-                });
-                console.log("Pyodide loaded successfully.");
-                setPyodide(py);
-            } catch (e) {
-                console.error("Error loading Pyodide", e);
-                setConsoleOutput(["Error initializing Python environment."]);
-            } finally {
-                setIsPyodideLoading(false);
-            }
-        }
-    };
-    loadPyodide();
-  }, [pyodide, isPyodideLoading]);
 
   // Automatically switch tabs when the active file changes
   useEffect(() => {
@@ -126,48 +106,75 @@ const CodeInterpreterPanel: React.FC<CodeInterpreterPanelProps> = ({
     }
   }, [activeFilePath, fileType]);
 
+
   const handleRunPython = async () => {
-      if (!pyodide || isPythonRunning) return;
+      if (isPythonRunning) return;
       setIsPythonRunning(true);
       setConsoleOutput([`$ python ${activeFilePath}`]);
       setActiveTab('output');
+
+      const rapidApiKey = '0f68805e8amshf6e23614171c0d6p17c0aejsn14cee8df4d73';
+      const sourceCode = displayedCode;
+
       try {
-          let output = '';
-          pyodide.setStdout({
-              write: (buffer: Uint8Array) => {
-                  const decoder = new TextDecoder();
-                  output += decoder.decode(buffer);
-                  // Split by newlines to stream output line-by-line
-                  const lines = output.split('\n');
-                  output = lines.pop() || ''; // Keep the last partial line
-                  if(lines.length > 0) {
-                    setConsoleOutput(prev => [...prev, ...lines]);
+          // 1. Submit the code for execution
+          const submitResponse = await fetch('https://judge0-ce.p.rapidapi.com/submissions?base64_encoded=false&wait=false', {
+              method: 'POST',
+              headers: {
+                  'x-rapidapi-key': rapidApiKey,
+                  'x-rapidapi-host': 'judge0-ce.p.rapidapi.com',
+                  'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({
+                  source_code: sourceCode,
+                  language_id: 71, // Python 3.8
+              })
+          });
+
+          if (!submitResponse.ok) {
+              const errorData = await submitResponse.json();
+              throw new Error(errorData.message || 'Failed to submit code for execution.');
+          }
+          const { token } = await submitResponse.json();
+          if (!token) throw new Error("No execution token received.");
+
+          // 2. Poll for the result
+          while (true) {
+              await new Promise(resolve => setTimeout(resolve, 1500)); // Wait for 1.5 seconds
+
+              const resultResponse = await fetch(`https://judge0-ce.p.rapidapi.com/submissions/${token}?base64_encoded=false`, {
+                  method: 'GET',
+                  headers: {
+                      'x-rapidapi-key': rapidApiKey,
+                      'x-rapidapi-host': 'judge0-ce.p.rapidapi.com'
                   }
-                  return buffer.length;
-              }
-          });
-           pyodide.setStderr({
-              write: (buffer: Uint8Array) => {
-                  const decoder = new TextDecoder();
-                  const errorMsg = decoder.decode(buffer);
-                  setConsoleOutput(prev => [...prev, errorMsg]);
-                  return buffer.length;
-              }
-          });
+              });
+              
+              if (!resultResponse.ok) throw new Error('Failed to fetch execution result.');
 
-          const code = displayedCode;
-          await pyodide.runPythonAsync(code);
+              const result = await resultResponse.json();
 
-          // Add any remaining buffered output
-          if (output) {
-            setConsoleOutput(prev => [...prev, output]);
+              // Status ID 1: In Queue, Status ID 2: Processing
+              if (result.status.id > 2) {
+                  const output = [];
+                  if (result.compile_output) output.push(`[Compile Output]\n${result.compile_output}`);
+                  if (result.stdout) output.push(`[Output]\n${result.stdout}`);
+                  if (result.stderr) output.push(`[Error]\n${result.stderr}`);
+                  if (result.message) output.push(`[Message]\n${result.message}`);
+                  
+                  const executionTime = result.time ? `Time: ${result.time}s` : '';
+                  const memoryUsage = result.memory ? `Memory: ${result.memory} KB` : '';
+                  const footer = [executionTime, memoryUsage].filter(Boolean).join(' | ');
+                  if (footer) output.push(`\n[Execution Stats] ${footer}`);
+                  
+                  setConsoleOutput(prev => [...prev, ...output]);
+                  break; 
+              }
           }
 
       } catch (e: any) {
-          setConsoleOutput(prev => [...prev, e.message]);
+          setConsoleOutput(prev => [...prev, `[Execution Error] ${e.message}`]);
       } finally {
-          pyodide.setStdout({});
-          pyodide.setStderr({});
           setIsPythonRunning(false);
       }
   };
@@ -192,29 +199,51 @@ const CodeInterpreterPanel: React.FC<CodeInterpreterPanelProps> = ({
   useEffect(() => {
     if (streamingTarget) {
         setIsStreaming(true);
-        setActiveTab('code');
 
         const targetCode = streamingTarget.code;
-        let currentIndex = 0;
-        const streamInterval = setInterval(() => {
-            if (currentIndex >= targetCode.length) {
-                clearInterval(streamInterval);
+        let animationFrameId: number;
+        let startTime: number | null = null;
+        const codeLength = targetCode.length;
+
+        const duration = Math.max(500, Math.min(4000, codeLength * 2));
+
+        const animateTyping = (timestamp: number) => {
+            if (!startTime) {
+                startTime = timestamp;
+            }
+            const elapsedTime = timestamp - startTime;
+            const progress = Math.min(elapsedTime / duration, 1);
+            const charactersToShow = Math.floor(progress * codeLength);
+
+            setDisplayedCode(targetCode.substring(0, charactersToShow));
+
+            if (progress < 1) {
+                animationFrameId = requestAnimationFrame(animateTyping);
+            } else {
+                setDisplayedCode(targetCode);
                 setIsStreaming(false);
                 onStreamComplete();
+                
+                if (fileType === 'web') {
+                    setActiveTab('preview');
+                }
+                
                 setTimeout(() => {
-                    editorRef.current?.getAction('editor.action.formatDocument').run();
-                }, 300);
-            } else {
-                const chunkSize = Math.max(25, Math.floor(targetCode.length / 100));
-                currentIndex = Math.min(currentIndex + chunkSize, targetCode.length);
-                const nextChunk = targetCode.substring(0, currentIndex);
-                setDisplayedCode(nextChunk);
+                    const formatAction = editorRef.current?.getAction('editor.action.formatDocument');
+                    if (formatAction) {
+                      formatAction.run();
+                    }
+                }, 100);
             }
-        }, 15);
+        };
 
-        return () => clearInterval(streamInterval);
+        animationFrameId = requestAnimationFrame(animateTyping);
+
+        return () => {
+            cancelAnimationFrame(animationFrameId);
+        };
     }
-  }, [streamingTarget, onStreamComplete]);
+  }, [streamingTarget, onStreamComplete, fileType]);
 
 
   const handleRefresh = useCallback(() => { 
@@ -228,6 +257,7 @@ const CodeInterpreterPanel: React.FC<CodeInterpreterPanelProps> = ({
         if (event.data.type === 'preview_error' && event.data.error) {
             setConsoleError(event.data.error);
             setIsConsoleOpen(true);
+            setIsConsoleExpanded(false);
         } else if (event.data.type === 'preview_success') {
             setConsoleError(null);
         }
@@ -266,7 +296,7 @@ const CodeInterpreterPanel: React.FC<CodeInterpreterPanelProps> = ({
         return '<html><body class="bg-gray-100 dark:bg-gray-800"><div style="padding: 1rem; font-family: sans-serif;" class="text-gray-600 dark:text-gray-400">No HTML file found in project.</div></body></html>';
     }
     
-    let html = mainHtmlFile;
+    let html = mainHtmlFile.replace(/<base[^>]*>/gi, ''); // Sanitize by removing <base> tags
 
     const headInjections = `
       <style>
@@ -288,6 +318,9 @@ const CodeInterpreterPanel: React.FC<CodeInterpreterPanelProps> = ({
           const errorPayload = { message: message.toString(), stack: error ? error.stack : '' };
           window.parent.postMessage({ type: 'preview_error', error: errorPayload }, '*');
           return true;
+        };
+        console.log = function(...args) {
+          window.parent.postMessage({ type: 'preview_log', message: args.map(a => JSON.stringify(a)).join(' ') }, '*');
         };
         window.addEventListener('load', () => {
           window.parent.postMessage({ type: 'preview_success' }, '*');
@@ -340,13 +373,15 @@ const CodeInterpreterPanel: React.FC<CodeInterpreterPanelProps> = ({
 
 
   if (!project) {
-      return (
-        <aside className="bg-white dark:bg-gray-950 flex-shrink-0 overflow-hidden flex flex-col w-full h-full border border-gray-200 dark:border-gray-700 rounded-lg">
-            <div className="flex items-center justify-center flex-1 text-gray-500 dark:text-gray-400 text-center p-4">
-                <p>Activate the Code Interpreter and send a message to start a coding session.</p>
-            </div>
-        </aside>
-      );
+    return (
+      <aside className="bg-background flex-shrink-0 overflow-hidden flex flex-col w-full h-full border border-border rounded-lg">
+          <div className="m-auto flex flex-col items-center gap-2 text-text-secondary">
+              <Loader2 className="h-6 w-6 animate-spin text-accent" />
+              <span className="text-sm font-medium">Generating your code...</span>
+              <span className="text-xs">The AI is working on your request.</span>
+          </div>
+      </aside>
+    );
   }
 
   const renderCodeView = () => (
@@ -370,14 +405,25 @@ const CodeInterpreterPanel: React.FC<CodeInterpreterPanelProps> = ({
   );
 
   const renderPreviewView = () => (
-    <div className="flex flex-col flex-1 min-h-0">
-        <div className={`flex-1 bg-gray-100 dark:bg-gray-800 flex flex-col transition-all duration-300 ${isPreviewMobile ? 'p-4 bg-gray-200 dark:bg-gray-900 justify-center items-center' : ''}`}>
-            <div className="flex-1 relative w-full h-full">
-                <iframe 
-                    ref={iframeRef} key={previewKey} srcDoc={iframeSrcDoc} title="Code Preview" sandbox="allow-scripts allow-same-origin" 
-                    className={`bg-white border-none transition-all duration-300 ${isPreviewMobile ? 'w-[375px] h-[667px] shadow-2xl rounded-2xl border-4 border-black dark:border-gray-600 mx-auto' : 'w-full h-full'}`}
-                />
-            </div>
+    <div className={`flex-1 bg-gray-100 dark:bg-gray-800 flex flex-col transition-all duration-300 ${isPreviewMobile ? 'p-4 bg-gray-200 dark:bg-gray-900 justify-center items-center overflow-auto' : ''}`}>
+        <div className="flex-1 relative w-full h-full flex justify-center items-center">
+            <iframe 
+                ref={iframeRef} 
+                key={previewKey} 
+                srcDoc={iframeSrcDoc} 
+                title="Code Preview" 
+                sandbox="allow-scripts allow-same-origin" 
+                className={`bg-white border-none transition-transform duration-300 ${isPreviewMobile ? 'shadow-2xl rounded-2xl border-4 border-black dark:border-gray-600' : 'w-full h-full'}`}
+                style={isPreviewMobile ? {
+                    width: '375px',
+                    height: '667px',
+                    transform: `scale(${mobileZoom})`,
+                    flexShrink: 0
+                } : {
+                    width: '100%',
+                    height: '100%'
+                }}
+            />
         </div>
     </div>
   );
@@ -385,9 +431,8 @@ const CodeInterpreterPanel: React.FC<CodeInterpreterPanelProps> = ({
   const renderPythonOutputView = () => (
     <div className="flex flex-col flex-1 min-h-0 bg-gray-950 text-gray-200 font-mono text-sm p-4 overflow-y-auto hover-scrollbar">
         <div className="text-xs text-yellow-300/80 bg-yellow-900/30 border-l-2 border-yellow-500 p-2 mb-4 font-sans rounded-r-sm">
-            <b>Note:</b> This is a browser-based Python environment (Pyodide). Native GUI libraries like Tkinter, PyQt, etc., and direct filesystem access are not supported.
+            <b>Note:</b> Python code is executed remotely using the Judge0 API.
         </div>
-        {isPyodideLoading && <div className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin"/><span>Initializing Python environment...</span></div>}
         {consoleOutput.map((line, i) => <pre key={i} className="whitespace-pre-wrap break-words">{line}</pre>)}
     </div>
   );
@@ -411,12 +456,19 @@ const CodeInterpreterPanel: React.FC<CodeInterpreterPanelProps> = ({
             </div>
              <div className="flex items-center gap-1">
                 {fileType === 'python' && (
-                    <button onClick={handleRunPython} disabled={isPythonRunning || !pyodide || isPyodideLoading} className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-md bg-green-600 text-white hover:bg-green-700 disabled:bg-gray-500 disabled:cursor-wait">
+                    <button onClick={handleRunPython} disabled={isPythonRunning} className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-md bg-green-600 text-white hover:bg-green-700 disabled:bg-gray-500 disabled:cursor-wait">
                       {isPythonRunning ? <Loader2 className="h-4 w-4 animate-spin"/> : <Play className="h-4 w-4" />} Run
                     </button>
                 )}
                 {fileType === 'web' && activeTab === 'preview' && (
                     <>
+                        {isPreviewMobile && (
+                            <div className="flex items-center gap-1 bg-gray-200 dark:bg-gray-800 p-1 rounded-md ml-2">
+                                <button onClick={() => setMobileZoom(1.0)} className={`px-2 py-0.5 text-xs rounded-sm transition-colors ${mobileZoom === 1.0 ? 'bg-white dark:bg-gray-700 shadow-sm' : 'hover:bg-gray-300/50 dark:hover:bg-gray-600/50'}`}>100%</button>
+                                <button onClick={() => setMobileZoom(0.75)} className={`px-2 py-0.5 text-xs rounded-sm transition-colors ${mobileZoom === 0.75 ? 'bg-white dark:bg-gray-700 shadow-sm' : 'hover:bg-gray-300/50 dark:hover:bg-gray-600/50'}`}>75%</button>
+                                <button onClick={() => setMobileZoom(0.5)} className={`px-2 py-0.5 text-xs rounded-sm transition-colors ${mobileZoom === 0.5 ? 'bg-white dark:bg-gray-700 shadow-sm' : 'hover:bg-gray-300/50 dark:hover:bg-gray-600/50'}`}>50%</button>
+                            </div>
+                        )}
                         <button onClick={() => setIsPreviewMobile(p => !p)} className={`p-1.5 rounded-md transition-colors ${isPreviewMobile ? 'bg-blue-100 text-blue-600 dark:bg-blue-900/50 dark:text-blue-400' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'}`} data-tooltip-text="Toggle Mobile View" data-tooltip-position="bottom"><Smartphone className="h-4 w-4" /></button>
                         <button onClick={onToggleWidePreview} className="p-1.5 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-md" data-tooltip-text={isWidePreview ? "Shrink View" : "Expand View"} data-tooltip-position="bottom">{isWidePreview ? <Shrink className="h-4 w-4" /> : <Expand className="h-4 w-4" />}</button>
                         <button onClick={handleRefresh} className="p-1.5 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-md" data-tooltip-text="Refresh Preview" data-tooltip-position="bottom"><RefreshCw className="h-4 w-4" /></button>
@@ -434,16 +486,38 @@ const CodeInterpreterPanel: React.FC<CodeInterpreterPanelProps> = ({
              </div>
         </div>
         <div className="flex-1 flex flex-col min-h-0">
-          {activeTab === 'code' && renderCodeView()}
-          {activeTab === 'preview' && fileType === 'web' && renderPreviewView()}
-          {activeTab === 'output' && fileType === 'python' && renderPythonOutputView()}
+          <div 
+              className="flex-1 min-h-0 flex flex-col overflow-hidden transition-[max-height] duration-300 ease-in-out"
+              style={{ maxHeight: isConsoleOpen && isConsoleExpanded ? '0px' : '100%' }}
+          >
+              {activeTab === 'code' && renderCodeView()}
+              {activeTab === 'preview' && fileType === 'web' && renderPreviewView()}
+              {activeTab === 'output' && fileType === 'python' && renderPythonOutputView()}
+          </div>
           
-          {fileType === 'web' && isConsoleOpen && (
-            <div className="flex-shrink-0 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-950">
-                <div className={`p-3 max-h-48 overflow-y-auto hover-scrollbar ${consoleError ? 'bg-red-50 dark:bg-red-900/20 text-red-800 dark:text-red-200' : 'bg-gray-50 dark:bg-gray-900/50 text-gray-600 dark:text-gray-400'}`}>
-                    {consoleError ? <pre className="text-xs whitespace-pre-wrap font-mono">{consoleError.message}{consoleError.stack && `\n\n${consoleError.stack}`}</pre> : <p className="text-xs font-mono">No errors.</p>}
-                </div>
-            </div>
+          {fileType === 'web' && (
+              <div 
+                  className={`overflow-hidden transition-[max-height] duration-300 ease-in-out ${isConsoleExpanded ? 'flex-1 flex flex-col' : 'flex-shrink-0'}`}
+                  style={{ maxHeight: isConsoleOpen ? (isConsoleExpanded ? '100vh' : '115px') : '0px' }}
+              >
+                  <div className="flex flex-col h-full" style={{ backgroundColor: '#1f1f1f' }}>
+                      <div className="flex items-center justify-between px-3 py-1 flex-shrink-0">
+                          <span className="text-xs font-semibold tracking-wider text-gray-300 uppercase">Console</span>
+                          <div className="flex items-center">
+                              <button onClick={() => setIsConsoleExpanded(p => !p)} className="p-1 text-gray-400 hover:text-gray-200 rounded-md" data-tooltip-text={isConsoleExpanded ? "Collapse" : "Expand"} data-tooltip-position="top">
+                                  {isConsoleExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
+                              </button>
+                              <button onClick={() => setIsConsoleOpen(false)} className="p-1 text-gray-400 hover:text-gray-200 rounded-md" data-tooltip-text="Close" data-tooltip-position="top">
+                                  <X className="h-4 w-4" />
+                              </button>
+                          </div>
+                      </div>
+                      <div className={`p-3 overflow-y-auto hover-scrollbar flex-1 ${consoleError ? 'bg-red-900/20 text-red-200' : 'text-gray-400'}`}>
+                          {consoleError ? <pre className="text-xs whitespace-pre-wrap font-mono">{consoleError.message}{consoleError.stack && `\n\n${consoleError.stack}`}</pre> : <p className="text-xs font-mono">No errors.</p>}
+                      </div>
+                  </div>
+
+              </div>
           )}
         </div>
       </>

@@ -1,10 +1,8 @@
-
-
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { ChatArea } from './components/ChatArea';
 import { Model, LiveConversationModel } from './types';
-import { Plus, PanelLeft, Settings, Settings2 } from 'lucide-react';
+import { Plus, PanelLeft, Settings, Settings2, Loader2 } from 'lucide-react';
 import { HeaderModelSelector } from './components/HeaderModelSelector';
 import { Modal } from './components/Modal';
 import { Type } from '@google/genai';
@@ -12,12 +10,15 @@ import { FilesSidebar } from './components/FilesSidebar';
 import { ConfirmationModal } from './components/ConfirmationModal';
 import CodeInterpreterPanel from './components/CodeInterpreterPanel';
 import { LiveConversation } from './components/LiveConversation';
-import { SettingsModal } from './components/SettingsModal';
+import { SettingsPanel } from './components/SettingsPanel';
 import { LoginModal } from './components/LoginModal';
+//-FIX: The store is in the same directory.
 import { useAppStore } from './store';
-// FIX: Import NavigationSidebar component to resolve 'Cannot find name' error.
 import { NavigationSidebar } from './components/NavigationSidebar';
 import { PreviewModal } from './components/PreviewModal';
+import { SearchPanel } from './components/SearchPanel';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from './services/firebase';
 
 
 const useMediaQuery = (query: string) => {
@@ -40,7 +41,7 @@ const modelMaxTokens: Partial<Record<Model, number>> = {
     [Model.GEMINI_2_5_FLASH]: 1048576,
     [Model.GEMINI_2_5_FLASH_LITE]: 1048576,
     [Model.GEMINI_2_5_FLASH_IMAGE_PREVIEW]: 32768,
-    [Model.GEMINI_2_0_FLASH_IMAGE_PREVIEW_GENERATION]: 32768,
+    [Model.GEMINI_2_0_FLASH_IMAGE_PREVIEW]: 32768,
     [Model.GEMINI_2_0_FLASH]: 1048576,
     [Model.GEMINI_2_0_FLASH_LITE]: 1048576,
     [Model.IMAGEN_4_0_GENERATE_001]: 4096,
@@ -74,13 +75,34 @@ const App: React.FC = () => {
         return store.theme;
     }, [store.theme, prefersDarkMode]);
     
-    const activeBaseModel = useMemo<Model | undefined>(() => {
-        if (typeof store.selectedModel === 'string' && store.selectedModel.startsWith('tunedModels/')) {
-            return store.tunedModels.find(m => m.id === store.selectedModel)?.baseModel;
+    const activeBaseModel = useMemo<Model>(() => {
+        const selected = store.selectedModel;
+        if (selected.startsWith('sourceset-')) {
+            // When a custom source is used, we treat Gemini 2.5 Flash as the base model
+            // for UI purposes (e.g., calculating max tokens).
+            return Model.GEMINI_2_5_FLASH;
         }
-        if (Object.values(Model).includes(store.selectedModel as Model)) return store.selectedModel as Model;
-        return undefined;
-    }, [store.selectedModel, store.tunedModels]);
+        return selected as Model;
+    }, [store.selectedModel]);
+
+     // Firebase Auth Listener
+    useEffect(() => {
+        const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+            if (firebaseUser) {
+                const appUser = {
+                    id: firebaseUser.uid,
+                    email: firebaseUser.email || 'No email',
+                    username: firebaseUser.displayName || firebaseUser.email || 'Anonymous',
+                    provider: (firebaseUser.providerData[0]?.providerId.split('.')[0] as 'google' | 'email') || 'email'
+                };
+                store.setUser(appUser);
+                await store.initializeUserSession(appUser.id);
+            } else {
+                store.clearUserSession();
+            }
+        });
+        return () => unsubscribe();
+    }, [store.initializeUserSession, store.clearUserSession, store.setUser]);
     
     // UI Logic from store
     useEffect(() => {
@@ -96,41 +118,64 @@ const App: React.FC = () => {
     // Guest Mode model restriction
     useEffect(() => {
         if (isGuest) {
-            store.setSelectedModel(Model.GEMMA_3_27B);
+            store.setSelectedModel(Model.GEMINI_2_0_FLASH);
         }
     }, [isGuest, store.setSelectedModel]);
 
-    const placeholderSchema = JSON.stringify({ type: Type.OBJECT, properties: { recipeName: { type: Type.STRING, description: "The name of the recipe." } } }, null, 2);
-    const placeholderDeclarations = JSON.stringify([{ name: "find_recipes", description: "Find recipes for a given dish and list ingredients.", parameters: { type: Type.OBJECT, properties: { dish: { type: Type.STRING, description: "The dish to search recipes for." }, ingredients: { type: Type.ARRAY, items: { type: Type.STRING } } }, required: ["dish"] } }], null, 2);
+    // Token Count Logic
+    useEffect(() => {
+        const activeChat = store.chatHistory.find(c => c.id === store.activeChatId);
+        if (activeChat) {
+            const totalChars = activeChat.messages.reduce((sum, msg) => sum + msg.content.length, 0);
+            // Rough estimation: ~4 characters per token.
+            const estimatedTokens = Math.ceil(totalChars / 4);
+            store.setTokenCount(estimatedTokens);
+        } else {
+            store.setTokenCount(0);
+        }
+    }, [store.chatHistory, store.activeChatId, store.setTokenCount]);
+
 
     const modelMaxTokensForSidebar = useMemo(() => activeBaseModel && modelMaxTokens[activeBaseModel] ? modelMaxTokens[activeBaseModel]! : 8192, [activeBaseModel]);
 
+    if (!store.isStoreInitialized && store.currentUser) {
+        return (
+            <div className="full-height-app flex items-center justify-center bg-background">
+                <div className="text-center">
+                    <Loader2 className="h-12 w-12 text-accent animate-spin mx-auto" />
+                    <p className="mt-4 text-lg font-medium text-text-primary">Loading your session...</p>
+                    <p className="text-text-secondary">Please wait while we sync your data.</p>
+                </div>
+            </div>
+        );
+    }
+
   return (
-    <div className="full-height-app font-sans bg-white dark:bg-gray-950 text-gray-800 dark:text-gray-200 flex overflow-hidden">
+    <div className="full-height-app font-sans bg-background text-text-primary flex overflow-hidden">
         {isMobile && (store.isNavSidebarOpen || store.isRightSidebarOpen || store.isFilesSidebarOpen) && <div className="fixed inset-0 bg-black/50 z-20" onClick={store.closeAllSidebars} />}
         <NavigationSidebar isSidebarOpen={store.isNavSidebarOpen} isMobile={isMobile} />
         
         <div className="flex-1 flex flex-col min-w-0 md:py-4 md:pr-4 md:pl-0 max-md:pt-14">
-            <header className="flex items-center justify-between pb-4 flex-shrink-0 max-md:fixed max-md:top-0 max-md:left-0 max-md:right-0 max-md:z-20 max-md:bg-white dark:max-md:bg-gray-950 max-md:h-14 max-md:p-0 max-md:px-4">
+            <header className="flex items-center justify-between pb-4 flex-shrink-0 max-md:fixed max-md:top-0 max-md:left-0 max-md:right-0 max-md:z-20 max-md:bg-background max-md:h-14 max-md:p-0 max-md:px-4">
                 <div className="flex items-center gap-4 min-w-0">
-                    <button onClick={store.toggleNavSidebar} data-tooltip-text="Toggle Menu" data-tooltip-position="bottom" className="text-gray-600 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"><PanelLeft className="h-6 w-6" /></button>
-                    <h1 className="text-lg font-semibold text-gray-800 dark:text-gray-200 truncate hidden md:block" title={activeChat?.title || 'New Chat'}>{activeChat?.title || 'New Chat'}</h1>
+                    <button onClick={store.toggleNavSidebar} data-tooltip-text="Toggle Menu" data-tooltip-position="bottom" className="text-text-secondary hover:text-text-primary"><PanelLeft className="h-6 w-6" /></button>
+                    <h1 className="text-lg font-semibold text-text-primary truncate hidden md:block" title={activeChat?.title || 'New Chat'}>{activeChat?.title || 'New Chat'}</h1>
                 </div>
                 <div className="flex items-center gap-2">
                     <HeaderModelSelector isMobile={isMobile} />
                     <button 
-                        onClick={isGuest ? showLoginPrompt : () => store.toggleRightPanel('files')} 
+                        onClick={isGuest ? showLoginPrompt : () => store.toggleRightPanel('files', isMobile)} 
                         disabled={isGuest}
-                        data-tooltip-text="Files & Tuning" data-tooltip-position="bottom" data-tooltip-align="right" 
-                        className={`text-gray-500 hover:text-gray-800 p-2 rounded-lg hover:bg-gray-100 dark:text-gray-400 dark:hover:text-gray-200 dark:hover:bg-gray-800 ${store.isCodePanelVisible ? 'hidden' : ''} ${isGuest ? 'opacity-50 cursor-not-allowed' : ''}`}
+                        data-tooltip-text="Files & Sources" data-tooltip-position="bottom" data-tooltip-align="right" 
+                        className={`text-text-secondary hover:text-text-primary p-2 rounded-lg hover:bg-interactive-hover ${store.isCodePanelVisible ? 'hidden' : ''} ${isGuest ? 'opacity-50 cursor-not-allowed' : ''}`}
                     >
                         <Settings2 className="h-5 w-5" />
                     </button>
                     <button 
-                        onClick={isGuest ? showLoginPrompt : () => store.toggleRightPanel('settings')} 
+                        onClick={isGuest ? showLoginPrompt : () => store.toggleRightPanel('settings', isMobile)} 
                         disabled={isGuest}
                         data-tooltip-text="Model Settings" data-tooltip-position="bottom" data-tooltip-align="right" 
-                        className={`text-gray-500 hover:text-gray-800 p-2 rounded-lg hover:bg-gray-100 dark:text-gray-400 dark:hover:text-gray-200 dark:hover:bg-gray-800 ${store.isCodePanelVisible ? 'hidden' : ''} ${isGuest ? 'opacity-50 cursor-not-allowed' : ''}`}
+                        className={`text-text-secondary hover:text-text-primary p-2 rounded-lg hover:bg-interactive-hover ${store.isCodePanelVisible ? 'hidden' : ''} ${isGuest ? 'opacity-50 cursor-not-allowed' : ''}`}
                     >
                         <Settings className="h-5 w-5" />
                     </button>
@@ -138,15 +183,24 @@ const App: React.FC = () => {
             </header>
 
             <div className="flex-1 flex min-h-0">
-                <main className={`flex flex-col min-w-0 bg-white dark:bg-gray-950 md:border border-gray-200 dark:border-gray-700 md:rounded-lg overflow-hidden transition-all duration-300 ease-in-out ${store.isCodePanelVisible ? (store.isWidePreview ? 'hidden' : 'flex-1') : 'w-full'}`}>
-                    <ChatArea messages={messages} isMobile={isMobile} />
+                <main className={`flex flex-col min-w-0 bg-background md:border border-border md:rounded-lg overflow-hidden transition-all duration-300 ease-in-out ${store.isCodePanelVisible && !isMobile ? (store.isWidePreview ? 'hidden' : 'flex-1') : 'w-full'}`}>
+                    {store.isSearchVisible ? (
+                        <SearchPanel />
+                    ) : store.isSettingsPanelVisible ? (
+                        <SettingsPanel 
+                            onClose={store.closeSettingsPanel}
+                            initialTab={store.settingsInitialTab}
+                        />
+                    ) : (
+                        <ChatArea messages={messages} isMobile={isMobile} />
+                    )}
                 </main>
                 
-                {store.isCodePanelVisible && (
-                     <div className={`flex-shrink-0 overflow-hidden ml-2 transition-all duration-300 ease-in-out ${store.isWidePreview ? 'flex-1' : 'w-[800px]'}`} style={{ display: isMobile ? 'none' : 'flex' }}>
+                {store.isCodePanelVisible && !isMobile && (
+                     <div className={`flex-shrink-0 overflow-hidden ml-2 transition-all duration-300 ease-in-out ${store.isWidePreview ? 'flex-1' : 'w-[800px]'}`}>
                         <CodeInterpreterPanel
                             isMobile={isMobile}
-                            isDarkMode={false}
+                            isDarkMode={effectiveTheme === 'dark'}
                             project={activeChat?.project}
                             onProjectChange={store.handleProjectChange}
                             onClose={() => {
@@ -154,26 +208,54 @@ const App: React.FC = () => {
                                 store.setIsWidePreview(false);
                             }}
                             activeFilePath={store.activeInterpreterFile}
-                            streamingTarget={null} // Simplified for this refactor
+                            streamingTarget={store.streamingTarget}
                             onStreamComplete={store.onStreamComplete}
                             isWidePreview={store.isWidePreview}
                             onToggleWidePreview={() => store.setIsWidePreview(!store.isWidePreview)}
                         />
                     </div>
                 )}
+                
+                {isMobile && store.isCodePanelVisible && (
+                    <div className="fixed top-14 bottom-0 left-0 right-0 z-40 bg-background animate-slide-up">
+                        <CodeInterpreterPanel
+                            isMobile={isMobile}
+                            isDarkMode={effectiveTheme === 'dark'}
+                            project={activeChat?.project}
+                            onProjectChange={store.handleProjectChange}
+                            onClose={() => store.setIsCodePanelVisible(false)}
+                            activeFilePath={store.activeInterpreterFile}
+                            streamingTarget={store.streamingTarget}
+                            onStreamComplete={store.onStreamComplete}
+                            isWidePreview={false}
+                            onToggleWidePreview={() => {}}
+                        />
+                    </div>
+                )}
+
 
                 <Sidebar isSidebarOpen={store.isRightSidebarOpen} isMobile={isMobile} modelMaxTokens={modelMaxTokensForSidebar} />
-                <FilesSidebar isSidebarOpen={store.isFilesSidebarOpen} messages={messages} isMobile={isMobile} />
+                <FilesSidebar isSidebarOpen={store.isFilesSidebarOpen} isMobile={isMobile} />
             </div>
         </div>
 
-        <Modal 
-            isOpen={false} /* Managed by store now, simplified for brevity */
-            onClose={() => {}} 
-            onSave={() => {}} 
-            title="Edit Schema" 
-            content={""} 
-            setContent={() => {}} 
+        <Modal
+            isOpen={store.isSchemaModalOpen}
+            onClose={store.closeSchemaModal}
+            onSave={(newSchema) => store.setResponseSchema(newSchema)}
+            title="Edit Response Schema"
+            content={store.responseSchema}
+            setContent={store.setResponseSchema}
+            placeholder="Enter a valid JSON schema..."
+            helpText={
+                <>
+                  Define the JSON structure for the model's response. See the{' '}
+                  <a href="https://ai.google.dev/gemini-api/docs/structured-output" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">
+                    official documentation
+                  </a>
+                  {' '}for more details.
+                </>
+            }
         />
         
         <ConfirmationModal 
@@ -191,19 +273,10 @@ const App: React.FC = () => {
             appTheme={effectiveTheme}
             model={store.liveConversationModel}
         />
-        <SettingsModal 
-            isOpen={store.isSettingsModalOpen}
-            onClose={store.closeSettingsModal}
-            initialTab={store.settingsInitialTab}
-        />
         <ConfirmationModal
             isOpen={store.isClearHistoryModalOpen}
             onClose={() => store.setIsClearHistoryModalOpen(false)}
-            onConfirm={() => {
-                // Simplified
-                store.setIsClearHistoryModalOpen(false);
-                store.closeSettingsModal();
-            }}
+            onConfirm={store.confirmClearHistory}
             title="Clear All Chat History"
         >
             Are you sure you want to delete all chat history? This action is irreversible.
@@ -219,7 +292,6 @@ const App: React.FC = () => {
         <LoginModal
             isOpen={store.isLoginModalOpen}
             onClose={() => store.setIsLoginModalOpen(false)}
-            onLoginSuccess={store.login}
         />
          <PreviewModal 
             isOpen={store.isPreviewModalOpen}

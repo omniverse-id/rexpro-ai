@@ -1,4 +1,5 @@
 
+
 import React, { useEffect, useMemo, useState } from 'react';
 import { X, Download, Printer } from 'lucide-react';
 import { Attachment } from '../types';
@@ -82,9 +83,9 @@ export const PreviewModal: React.FC<PreviewModalProps> = ({ isOpen, file, onClos
       return <iframe src={objectUrl || ''} title={file.name} className="w-full h-full border-none" />;
     }
      if (decodedTextContent) {
-      return <pre className="w-full h-full bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-200 p-4 rounded-lg overflow-auto text-sm whitespace-pre-wrap">{decodedTextContent}</pre>;
+      return <pre className="w-full h-full bg-card text-text-primary p-4 rounded-lg overflow-auto text-sm whitespace-pre-wrap">{decodedTextContent}</pre>;
     }
-    return <div className="text-center text-gray-500">Preview not available for this file type.</div>;
+    return <div className="text-center text-text-secondary">Preview not available for this file type.</div>;
   };
 
   const handlePrint = () => {
@@ -113,32 +114,32 @@ export const PreviewModal: React.FC<PreviewModalProps> = ({ isOpen, file, onClos
 
   return (
     <div
-      className="fixed inset-0 bg-white/50 dark:bg-black/50 backdrop-blur-sm z-50 flex justify-center items-center p-4 animate-fade-in"
+      className="fixed inset-0 bg-background/50 backdrop-blur-sm z-50 flex justify-center items-center p-4 animate-fade-in"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
     >
       <div
-        className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-4xl h-[85vh] flex flex-col"
+        className="bg-background rounded-lg shadow-xl w-full max-w-6xl h-[85vh] flex flex-col"
         onClick={e => e.stopPropagation()}
       >
         <header className="flex justify-between items-center p-3 flex-shrink-0">
-          <h2 className="text-lg font-medium text-gray-900 dark:text-gray-100 truncate pr-4" title={file.name}>
+          <h2 className="text-lg font-medium text-text-primary truncate pr-4" title={file.name}>
             {file.name}
           </h2>
           <div className="flex items-center gap-2">
-             <button onClick={handlePrint} className="p-2 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg" data-tooltip-text="Print" data-tooltip-position="bottom">
+             <button onClick={handlePrint} className="p-2 text-text-secondary hover:bg-interactive-hover rounded-lg" data-tooltip-text="Print" data-tooltip-position="bottom">
                 <Printer className="h-5 w-5" />
             </button>
-            <a href={file.dataUrl} download={file.name} className="p-2 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg" data-tooltip-text="Download" data-tooltip-position="bottom">
+            <a href={file.dataUrl} download={file.name} className="p-2 text-text-secondary hover:bg-interactive-hover rounded-lg" data-tooltip-text="Download" data-tooltip-position="bottom">
               <Download className="h-5 w-5" />
             </a>
-            <button onClick={onClose} className="p-2 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg" aria-label="Close modal">
+            <button onClick={onClose} className="p-2 text-text-secondary hover:bg-interactive-hover rounded-lg" aria-label="Close modal">
               <X className="h-5 w-5" />
             </button>
           </div>
         </header>
-        <main className="p-4 flex-1 flex justify-center items-center bg-gray-50 dark:bg-gray-900/50 min-h-0 rounded-b-lg">
+        <main className="p-4 flex-1 flex justify-center items-center bg-card/50 min-h-0 rounded-b-lg">
           {renderContent()}
         </main>
       </div>

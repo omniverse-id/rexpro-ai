@@ -2,11 +2,12 @@ import React, { useState } from 'react';
 import { X, Mail, Lock, User as UserIcon } from 'lucide-react';
 import * as authService from '../services/authService';
 import { User } from '../types';
+import { useAppStore } from '../store';
+
 
 interface LoginModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onLoginSuccess: (user: User) => void;
 }
 
 const GoogleIcon = () => (
@@ -20,7 +21,8 @@ const GoogleIcon = () => (
 );
 
 
-export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onLoginSuccess }) => {
+export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
+  const { setUser } = useAppStore();
   const [isLoginView, setIsLoginView] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -40,8 +42,9 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onLogin
         ? () => authService.login(email, password)
         : () => authService.signup(username, email, password);
       
-      const { user } = await authFunction();
-      onLoginSuccess(user);
+      const user = await authFunction();
+      // The onAuthStateChanged listener in App.tsx will handle the rest
+      onClose();
 
     } catch (err: any) {
       setError(err.message || 'An unexpected error occurred.');
@@ -50,10 +53,11 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onLogin
     }
   };
 
-  const handleGoogleLogin = () => {
+  const handleGoogleLogin = async () => {
     try {
-        const { user } = authService.loginWithGoogle();
-        onLoginSuccess(user);
+        await authService.loginWithGoogle();
+        // The onAuthStateChanged listener in App.tsx will handle the rest
+        onClose();
     } catch (err: any) {
         setError(err.message || 'Google login failed.');
     }
@@ -80,48 +84,48 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onLogin
       aria-labelledby="login-modal-title"
     >
       <div
-        className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-sm"
+        className="bg-background rounded-lg shadow-xl w-full max-w-sm"
         onClick={e => e.stopPropagation()}
       >
         <div className="p-6 relative">
-          <button onClick={onClose} className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300" aria-label="Close modal">
+          <button onClick={onClose} className="absolute top-4 right-4 text-text-secondary hover:text-text-primary" aria-label="Close modal">
             <X className="h-5 w-5" />
           </button>
 
-          <h2 id="login-modal-title" className="text-2xl font-bold text-center text-gray-900 dark:text-gray-100 mb-2">
+          <h2 id="login-modal-title" className="text-2xl font-bold text-center text-text-primary mb-2">
             {isLoginView ? 'Welcome Back' : 'Create Account'}
           </h2>
-          <p className="text-center text-sm text-gray-500 dark:text-gray-400 mb-6">
+          <p className="text-center text-sm text-text-secondary mb-6">
             {isLoginView ? "Sign in to continue" : "Get started with a new account"}
           </p>
 
           <form onSubmit={handleAuth} className="space-y-4">
             {!isLoginView && (
                  <div className="relative">
-                    <UserIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+                    <UserIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-text-secondary" />
                     <input
                         type="text"
                         placeholder="Username"
                         value={username}
                         onChange={(e) => setUsername(e.target.value)}
                         required
-                        className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full pl-10 pr-4 py-2 border border-border rounded-md bg-card text-text-primary focus:outline-none focus:ring-2 focus:ring-accent"
                     />
                 </div>
             )}
             <div className="relative">
-                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-text-secondary" />
                 <input
                     type="email"
                     placeholder="Email address"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
-                    className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full pl-10 pr-4 py-2 border border-border rounded-md bg-card text-text-primary focus:outline-none focus:ring-2 focus:ring-accent"
                 />
             </div>
              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-text-secondary" />
                 <input
                     type="password"
                     placeholder="Password"
@@ -129,7 +133,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onLogin
                     onChange={(e) => setPassword(e.target.value)}
                     required
                     minLength={6}
-                    className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full pl-10 pr-4 py-2 border border-border rounded-md bg-card text-text-primary focus:outline-none focus:ring-2 focus:ring-accent"
                 />
             </div>
 
@@ -138,29 +142,29 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onLogin
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full py-2.5 px-4 text-sm font-semibold rounded-md text-white bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 dark:disabled:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+              className="w-full py-2.5 px-4 text-sm font-semibold rounded-md text-white bg-accent hover:bg-accent-hover disabled:bg-accent/50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-accent"
             >
               {isLoading ? 'Processing...' : (isLoginView ? 'Login' : 'Create Account')}
             </button>
           </form>
 
           <div className="flex items-center my-6">
-            <div className="flex-grow border-t border-gray-300 dark:border-gray-600"></div>
-            <span className="flex-shrink mx-4 text-sm text-gray-500 dark:text-gray-400">OR</span>
-            <div className="flex-grow border-t border-gray-300 dark:border-gray-600"></div>
+            <div className="flex-grow border-t border-border"></div>
+            <span className="flex-shrink mx-4 text-sm text-text-secondary">OR</span>
+            <div className="flex-grow border-t border-border"></div>
           </div>
           
            <button
             onClick={handleGoogleLogin}
-            className="w-full flex items-center justify-center py-2.5 px-4 text-sm font-medium rounded-md text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 border border-gray-300 dark:border-gray-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+            className="w-full flex items-center justify-center py-2.5 px-4 text-sm font-medium rounded-md text-text-primary bg-background hover:bg-interactive-hover border border-border focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-accent"
           >
             <GoogleIcon />
             Sign in with Google
           </button>
           
-          <p className="mt-6 text-center text-sm text-gray-500 dark:text-gray-400">
+          <p className="mt-6 text-center text-sm text-text-secondary">
             {isLoginView ? "Don't have an account?" : "Already have an account?"}
-            <button onClick={toggleView} className="ml-1 font-semibold text-blue-600 hover:text-blue-500">
+            <button onClick={toggleView} className="ml-1 font-semibold text-accent hover:underline">
               {isLoginView ? 'Sign up' : 'Sign in'}
             </button>
           </p>

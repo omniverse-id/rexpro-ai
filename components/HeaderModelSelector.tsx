@@ -1,7 +1,7 @@
-
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Model } from '../types';
 import { ChevronDown, X } from 'lucide-react';
+//-FIX: The store is one directory up.
 import { useAppStore } from '../store';
 
 interface HeaderModelSelectorProps {
@@ -15,11 +15,11 @@ export const HeaderModelSelector: React.FC<HeaderModelSelectorProps> = ({ isMobi
       currentUser,
       selectedModel,
       setSelectedModel,
-      tunedModels,
       isDeepResearchToggled,
-      isCodeInterpreterToggled,
+      isCodeInterpreterActive,
       isImageToolActive,
       isVideoToolActive,
+      sourceSets,
    } = useAppStore();
   const isGuest = !currentUser;
 
@@ -53,7 +53,7 @@ export const HeaderModelSelector: React.FC<HeaderModelSelectorProps> = ({ isMobi
 
   const imageEditingModelNameMap: Partial<Record<Model, string>> = {
     [Model.GEMINI_2_5_FLASH_IMAGE_PREVIEW]: 'Flash 2.5 Preview Image',
-    [Model.GEMINI_2_0_FLASH_IMAGE_PREVIEW_GENERATION]: 'Flash 2.0 Preview Image',
+    [Model.GEMINI_2_0_FLASH_IMAGE_PREVIEW]: 'Flash 2.0 Preview Image',
   };
 
   const videoGenerationModelNameMap: Partial<Record<Model, string>> = {
@@ -74,8 +74,10 @@ export const HeaderModelSelector: React.FC<HeaderModelSelectorProps> = ({ isMobi
 
   const combinedModelOptions = useMemo(() => {
     if (isGuest) {
-        return [{ value: Model.GEMMA_3_27B, label: 'Gemma 3 27B' }];
+      return [{ value: Model.GEMINI_2_0_FLASH, label: 'Gemini 2.0 Flash' }];
     }
+
+    // Handle mutually exclusive tools first (image/video gen don't support custom sources)
     if (isVideoToolActive) {
       return (Object.keys(videoGenerationModelNameMap) as Model[]).map(modelKey => ({ value: modelKey, label: videoGenerationModelNameMap[modelKey]! }));
     }
@@ -86,50 +88,75 @@ export const HeaderModelSelector: React.FC<HeaderModelSelectorProps> = ({ isMobi
       return [...genOptions, ...editOptions];
     }
 
-    const customModels = tunedModels.filter(m => m.status === 'COMPLETED').map(m => ({ value: m.id, label: `[Custom] ${m.displayName}` }));
-    const baseOptions = customModels.length > 0 ? [...modelOptions, ...customModels] : modelOptions;
-    
-    if (isDeepResearchToggled) {
-        return baseOptions.filter(opt => deepResearchCompatibleModels.includes(opt.value as Model));
-    }
+    // For all text-based modes, start with custom sources
+    const customSourceOptions = sourceSets.map(s => ({
+        value: `sourceset-${s.id}`,
+        label: `[Custom] ${s.displayName}`
+    }));
 
-    if (isCodeInterpreterToggled) {
-        return modelOptions.filter(opt => codeInterpreterCompatibleModels.includes(opt.value as Model));
+    let filteredBaseOptions = modelOptions;
+
+    // Filter base models if a compatible tool is active
+    if (isDeepResearchToggled) {
+        filteredBaseOptions = modelOptions.filter(opt => deepResearchCompatibleModels.includes(opt.value as Model));
+    } else if (isCodeInterpreterActive) { // use else if as they are mutually exclusive in the store
+        filteredBaseOptions = modelOptions.filter(opt => codeInterpreterCompatibleModels.includes(opt.value as Model));
     }
     
-    return baseOptions;
-  }, [isGuest, tunedModels, modelOptions, isDeepResearchToggled, isCodeInterpreterToggled, isImageToolActive, isVideoToolActive]);
+    // Combine custom sources with the (potentially filtered) base models
+    return [...customSourceOptions, ...filteredBaseOptions];
+
+  }, [isGuest, modelOptions, sourceSets, isDeepResearchToggled, isCodeInterpreterActive, isImageToolActive, isVideoToolActive]);
 
 
   const selectedLabel = combinedModelOptions.find(opt => opt.value === selectedModel)?.label || selectedModel;
   
-  const renderOptions = () => combinedModelOptions.map(option => (
-    <div
-      key={option.value}
-      onClick={() => {
-        setSelectedModel(option.value);
-        setIsOpen(false);
-      }}
-      className={`flex items-center justify-between px-3 py-2 text-sm text-gray-800 dark:text-gray-300 cursor-pointer rounded-lg ${
-        option.value === selectedModel
-          ? 'bg-gray-100 dark:bg-gray-800 font-medium'
-          : 'hover:bg-gray-100 dark:hover:bg-gray-800'
-      }`}
-      role="option"
-      aria-selected={option.value === selectedModel}
-    >
-      <span className="truncate">{option.label}</span>
-    </div>
-  ));
+  const renderOptions = () => {
+    const customSources = combinedModelOptions.filter(opt => opt.value.startsWith('sourceset-'));
+    const baseModels = combinedModelOptions.filter(opt => !opt.value.startsWith('sourceset-'));
+    
+    const renderOption = (option: { value: string; label: string }) => (
+      <div
+        key={option.value}
+        onClick={() => {
+          setSelectedModel(option.value);
+          setIsOpen(false);
+        }}
+        className={`flex items-center justify-between px-3 py-2 text-sm text-text-primary cursor-pointer rounded-lg ${
+          option.value === selectedModel
+            ? 'bg-interactive-hover font-medium'
+            : 'hover:bg-interactive-hover'
+        }`}
+        role="option"
+        aria-selected={option.value === selectedModel}
+      >
+        <span className="truncate">{option.label}</span>
+      </div>
+    );
+    
+    return (
+        <div className="p-1">
+          {customSources.length > 0 && (
+            <>
+              <div className="px-3 py-1 text-xs font-semibold text-text-secondary uppercase tracking-wider">Custom Sources</div>
+              {customSources.map(renderOption)}
+              <div className="my-1 border-t border-border"></div>
+            </>
+          )}
+          <div className="px-3 py-1 text-xs font-semibold text-text-secondary uppercase tracking-wider">Base Models</div>
+          {baseModels.map(renderOption)}
+        </div>
+    );
+  };
 
   if (isMobile && isOpen) {
     return (
       <>
         <div className="fixed inset-0 bg-black/50 z-40" onClick={() => setIsOpen(false)}></div>
-        <div className="fixed bottom-0 left-0 right-0 bg-white dark:bg-gray-950 rounded-t-lg z-50 p-4 max-h-[50vh] flex flex-col shadow-lg">
+        <div className="fixed bottom-0 left-0 right-0 bg-background rounded-t-lg z-50 p-4 max-h-[50vh] flex flex-col shadow-lg">
           <div className="flex justify-between items-center mb-4">
-            <h3 className="font-semibold text-lg text-gray-800 dark:text-gray-200">Select a Model</h3>
-            <button onClick={() => setIsOpen(false)} className="p-1 text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200">
+            <h3 className="font-semibold text-lg text-text-primary">Select a Model</h3>
+            <button onClick={() => setIsOpen(false)} className="p-1 text-text-secondary hover:text-text-primary">
               <X className="h-5 w-5"/>
             </button>
           </div>
@@ -146,18 +173,18 @@ export const HeaderModelSelector: React.FC<HeaderModelSelectorProps> = ({ isMobi
       <button
         onClick={isGuest ? showLoginPrompt : () => setIsOpen(!isOpen)}
         disabled={isGuest}
-        className={`w-full md:w-[17.5rem] flex items-center justify-between px-4 py-2 bg-white dark:bg-gray-950 border border-gray-200 dark:border-gray-700 rounded-lg text-sm font-medium text-gray-800 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors ${isGuest ? 'opacity-50 cursor-not-allowed' : ''}`}
+        className={`w-full md:w-[17.5rem] flex items-center justify-between px-4 py-2 bg-background border border-border rounded-lg text-sm font-medium text-text-primary hover:bg-interactive-hover transition-colors ${isGuest ? 'opacity-50 cursor-not-allowed' : ''}`}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
       >
         <span className="truncate">{selectedLabel}</span>
         <ChevronDown
-          className={`h-4 w-4 text-gray-500 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+          className={`h-4 w-4 text-text-secondary transition-transform ${isOpen ? 'rotate-180' : ''}`}
           aria-hidden="true"
         />
       </button>
       {isOpen && !isMobile && (
-        <div className="absolute z-10 top-full mt-1 w-full md:w-[19.5rem] bg-white dark:bg-gray-950 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg max-h-80 overflow-y-auto hover-scrollbar [scrollbar-gutter:stable]" role="listbox">
+        <div className="absolute z-10 top-full mt-1 w-full md:w-[19.5rem] bg-background border border-border rounded-lg shadow-lg max-h-80 overflow-y-auto hover-scrollbar [scrollbar-gutter:stable]" role="listbox">
           {renderOptions()}
         </div>
       )}

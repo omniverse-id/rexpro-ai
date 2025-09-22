@@ -1,12 +1,12 @@
+
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { GoogleGenAI, Session, LiveServerMessage, Modality } from '@google/genai';
-// FIX: Replaced non-existent 'CameraReverse' icon with 'SwitchCamera'.
 import { Mic, Moon, Pause, Play, Sun, X, Video, VideoOff, ScreenShare, ScreenShareOff, SwitchCamera } from 'lucide-react';
 import { createBlob, decode, decodeAudioData } from '../lib/audioUtils';
 import { AudioVisualizer } from './AudioVisualizer';
 import { LiveConversationModel } from '../types';
-
-const API_KEY = process.env.API_KEY;
+//-FIX: The store is one directory up.
+import { useAppStore } from '../store';
 
 interface LiveConversationProps {
   isOpen: boolean;
@@ -39,6 +39,8 @@ export const LiveConversation: React.FC<LiveConversationProps> = ({ isOpen, onCl
   const [isScreenSharingOn, setIsScreenSharingOn] = useState(false);
   const [videoStream, setVideoStream] = useState<MediaStream | null>(null);
   const [cameraFacingMode, setCameraFacingMode] = useState<'user' | 'environment'>('user');
+  
+  const { userApiKey } = useAppStore();
 
   const clientRef = useRef<GoogleGenAI | null>(null);
   const sessionRef = useRef<Session | null>(null);
@@ -237,6 +239,7 @@ export const LiveConversation: React.FC<LiveConversationProps> = ({ isOpen, onCl
 
   useEffect(() => {
     let isMounted = true;
+    const effectiveApiKey = userApiKey || process.env.API_KEY;
 
     const cleanup = () => {
         stopRecording(false);
@@ -260,13 +263,13 @@ export const LiveConversation: React.FC<LiveConversationProps> = ({ isOpen, onCl
 
     const setup = async () => {
         if (!isMounted) return;
-        if (!API_KEY) {
-          setError('API_KEY not found. This is a required environment variable.');
+        if (!effectiveApiKey) {
+          setError('API Key not found. Please set it in Settings > Account & API.');
           return;
         }
 
         try {
-            clientRef.current = new GoogleGenAI({ apiKey: API_KEY });
+            clientRef.current = new GoogleGenAI({ apiKey: effectiveApiKey });
 
             // @ts-ignore
             const inputCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
@@ -294,7 +297,7 @@ export const LiveConversation: React.FC<LiveConversationProps> = ({ isOpen, onCl
       isMounted = false;
       cleanup();
     };
-  }, [isOpen, stopRecording, initSession, stopVideoStream]);
+  }, [isOpen, stopRecording, initSession, stopVideoStream, userApiKey]);
 
   const startRecording = async () => {
     if (isRecording) return;
@@ -420,29 +423,8 @@ export const LiveConversation: React.FC<LiveConversationProps> = ({ isOpen, onCl
 
   if (!isOpen) return null;
 
-  const themeClasses = isLightTheme ? {
-      bg: 'bg-gray-100',
-      text: 'text-black',
-      liveIndicatorBg: 'bg-black/5',
-      controlsBg: 'bg-white/85',
-      buttonBg: 'bg-gray-200',
-      buttonText: 'text-black',
-      buttonActiveBg: 'bg-blue-500',
-      buttonActiveText: 'text-white'
-  } : {
-      bg: 'bg-black',
-      text: 'text-white',
-      liveIndicatorBg: 'bg-white/15',
-      controlsBg: 'bg-gray-800/85',
-      buttonBg: 'bg-gray-700',
-      buttonText: 'text-white',
-      buttonActiveBg: 'bg-gray-200',
-      buttonActiveText: 'text-black'
-  };
-
-
   return (
-    <div className={`fixed inset-0 z-50 transition-colors duration-300 ${themeClasses.bg} ${themeClasses.text}`}>
+    <div className={`fixed inset-0 z-50 transition-colors duration-300 bg-background text-text-primary`}>
         <div className={`absolute top-0 left-0 w-full h-full z-0 bg-black transition-opacity duration-300 ${videoStream ? 'opacity-100' : 'opacity-0'}`}>
             <video
                 ref={videoElementRef}
@@ -465,16 +447,16 @@ export const LiveConversation: React.FC<LiveConversationProps> = ({ isOpen, onCl
         </div>
 
         <div className="absolute top-0 left-0 right-0 z-20 flex justify-between items-center p-5">
-            <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium ${themeClasses.liveIndicatorBg}`}>
-                <span className={`w-2.5 h-2.5 rounded-full bg-blue-500 ${isRecording && !isPaused ? 'animate-[pulse_1.5s_infinite]' : ''}`}/>
+            <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium bg-black/5 dark:bg-white/15`}>
+                <span className={`w-2.5 h-2.5 rounded-full bg-accent ${isRecording && !isPaused ? 'animate-[pulse_1.5s_infinite]' : ''}`}/>
                 <span>{status}</span>
             </div>
         </div>
 
-        <div className={`absolute bottom-8 left-1/2 -translate-x-1/2 z-20 flex gap-3 p-2.5 rounded-full ${themeClasses.controlsBg} backdrop-blur-lg`}>
+        <div className={`absolute bottom-8 left-1/2 -translate-x-1/2 z-20 flex gap-3 p-2.5 rounded-full bg-background/80 backdrop-blur-lg`}>
             <button
                 onClick={toggleCamera}
-                className={`w-14 h-14 flex items-center justify-center rounded-full transition-colors ${isCameraOn ? `${themeClasses.buttonActiveBg} ${themeClasses.buttonActiveText}` : `${themeClasses.buttonBg} ${themeClasses.buttonText}`}`}
+                className={`w-14 h-14 flex items-center justify-center rounded-full transition-colors ${isCameraOn ? 'bg-accent text-white' : 'bg-card text-text-primary'}`}
                 aria-label={isCameraOn ? 'Stop Camera' : 'Start Camera'}
                 title="Toggle Camera"
             >
@@ -483,17 +465,16 @@ export const LiveConversation: React.FC<LiveConversationProps> = ({ isOpen, onCl
              {isMobile && isCameraOn && (
                 <button
                     onClick={handleSwitchCamera}
-                    className={`w-14 h-14 flex items-center justify-center rounded-full transition-colors ${themeClasses.buttonBg} ${themeClasses.buttonText}`}
+                    className={`w-14 h-14 flex items-center justify-center rounded-full transition-colors bg-card text-text-primary`}
                     aria-label="Switch Camera"
                     title="Switch Camera"
                 >
-                    {/* FIX: Replaced non-existent 'CameraReverse' icon with 'SwitchCamera'. */}
                     <SwitchCamera size={28} />
                 </button>
             )}
             <button
                 onClick={toggleScreenShare}
-                className={`w-14 h-14 flex items-center justify-center rounded-full transition-colors ${isScreenSharingOn ? `${themeClasses.buttonActiveBg} ${themeClasses.buttonActiveText}` : `${themeClasses.buttonBg} ${themeClasses.buttonText}`}`}
+                className={`w-14 h-14 flex items-center justify-center rounded-full transition-colors ${isScreenSharingOn ? 'bg-accent text-white' : 'bg-card text-text-primary'}`}
                 aria-label={isScreenSharingOn ? 'Stop Screen Share' : 'Start Screen Share'}
                 title="Toggle Screen Share"
             >
@@ -502,7 +483,7 @@ export const LiveConversation: React.FC<LiveConversationProps> = ({ isOpen, onCl
             {isRecording ? (
                 <button
                     onClick={togglePause}
-                    className={`w-14 h-14 flex items-center justify-center rounded-full transition-colors ${isPaused ? `${themeClasses.buttonActiveBg} ${themeClasses.buttonActiveText}` : `${themeClasses.buttonBg} ${themeClasses.buttonText}`}`}
+                    className={`w-14 h-14 flex items-center justify-center rounded-full transition-colors ${isPaused ? 'bg-accent text-white' : 'bg-card text-text-primary'}`}
                     aria-label={isPaused ? 'Resume' : 'Pause'}
                     title={isPaused ? 'Resume' : 'Pause'}
                 >
@@ -511,7 +492,7 @@ export const LiveConversation: React.FC<LiveConversationProps> = ({ isOpen, onCl
             ) : (
                 <button
                     onClick={startRecording}
-                    className="w-14 h-14 flex items-center justify-center rounded-full bg-blue-500 text-white hover:bg-blue-600 transition-colors"
+                    className="w-14 h-14 flex items-center justify-center rounded-full bg-accent text-white hover:bg-accent-hover transition-colors"
                     aria-label="Start"
                     title="Start"
                 >

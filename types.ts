@@ -1,10 +1,11 @@
+import { GenerateContentResponse, Part } from '@google/genai';
 
 export enum Model {
   GEMINI_2_5_PRO = 'gemini-2.5-pro',
   GEMINI_2_5_FLASH = 'gemini-2.5-flash',
   GEMINI_2_5_FLASH_LITE = 'gemini-2.5-flash-lite',
   GEMINI_2_5_FLASH_IMAGE_PREVIEW = 'gemini-2.5-flash-image-preview',
-  GEMINI_2_0_FLASH_IMAGE_PREVIEW_GENERATION = 'gemini-2.0-flash-preview-image-generation',
+  GEMINI_2_0_FLASH_IMAGE_PREVIEW = 'gemini-2.0-flash-image-preview',
   GEMINI_2_0_FLASH = 'gemini-2.0-flash',
   GEMINI_2_0_FLASH_LITE = 'gemini-2.0-flash-lite',
   IMAGEN_4_0_GENERATE_001 = 'imagen-4.0-generate-001',
@@ -25,18 +26,21 @@ export enum Model {
 export enum Role {
   USER = 'user',
   MODEL = 'model',
+  TOOL = 'tool',
 }
 
 export interface Attachment {
   name: string;
   mimeType: string;
-  dataUrl: string;
+  dataUrl: string; // For local preview and immediate API use. For Firestore, this will be the downloadURL.
+  storagePath?: string; // Path in Firebase Storage
 }
 
 export interface ChatMessage {
   id: string;
   role: Role;
-  content: string;
+  content: string; // For simple text display, derived from the text part(s)
+  parts: Part[]; // The authoritative source of message content for API calls. Can be excluded from Firestore.
   attachments?: Attachment[];
   reasoning?: string;
   isThinking?: boolean;
@@ -44,6 +48,9 @@ export interface ChatMessage {
   projectFilesUpdate?: boolean;
   project?: Project;
   groundingChunks?: any[];
+  citations?: { sourceName: string; content: string }[];
+  codeToExecute?: string;
+  toolOutput?: string;
 }
 
 export interface ChatSession {
@@ -51,6 +58,7 @@ export interface ChatSession {
   title: string;
   messages: ChatMessage[];
   project?: Project;
+  lastModified: number;
 }
 
 export enum MediaResolution {
@@ -60,12 +68,6 @@ export enum MediaResolution {
     HIGH = 'high',
 }
 
-export enum TuningStatus {
-  TRAINING = 'TRAINING',
-  COMPLETED = 'COMPLETED',
-  FAILED = 'FAILED',
-}
-
 export enum LiveConversationModel {
   GEMINI_LIVE_2_5_FLASH_PREVIEW = 'gemini-live-2.5-flash-preview',
   GEMINI_2_5_FLASH_NATIVE_AUDIO = 'gemini-2.5-flash-preview-native-audio-dialog',
@@ -73,20 +75,47 @@ export enum LiveConversationModel {
   GEMINI_2_0_FLASH_LIVE_001 = 'gemini-2.0-flash-live-001',
 }
 
-export interface TrainingFile {
-  name: string;
-  mimeType: string;
-  dataUrl: string;
+// Reworked types for NotebookLM-style "Sources" feature
+export enum SourceType {
+    PDF = 'pdf',
+    AUDIO = 'audio',
+    URL = 'url',
+    YOUTUBE = 'youtube',
+    TEXT = 'text',
 }
 
-export interface TunedModel {
+export enum SourceProcessingState {
+    PENDING = 'pending',
+    EXTRACTING = 'extracting',
+    CHUNKING = 'chunking',
+    EMBEDDING = 'embedding',
+    READY = 'ready',
+    ERROR = 'error',
+}
+
+
+export interface SourceFile {
+  id: string;
+  name: string;
+  type: SourceType;
+  content: string; // Could be URL, text content, or dataUrl for files
+  mimeType?: string;
+  processingState?: SourceProcessingState;
+  errorMessage?: string;
+}
+
+export interface Chunk {
+    id: string;
+    sourceFileId: string;
+    sourceSetId: string;
+    content: string;
+    sourceFileName: string;
+}
+
+export interface SourceSet {
   id: string;
   displayName: string;
-  baseModel: Model;
-  systemInstruction: string;
-  trainingFiles: TrainingFile[];
-  sourceUrls?: string[];
-  status: TuningStatus;
+  sources: SourceFile[];
 }
 
 
@@ -104,31 +133,29 @@ export interface Project {
   files: { [key: string]: FileSystemNode };
 }
 
-export const initialFiles: { [key: string]: FileSystemNode } = {
-  'index.html': {
-    name: 'index.html',
-    content: `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AI Project Preview</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-</head>
-<body class="bg-gray-100">
-  <div class="p-8 flex flex-col items-center justify-center min-h-screen">
-    <h1 class="text-3xl font-bold text-gray-800">Hello, World!</h1>
-    <p class="mt-2 text-gray-600">Your AI-generated project will be displayed here.</p>
-  </div>
-</body>
-</html>`
-  },
-};
+export interface StreamingTarget {
+    filePath: string;
+    code: string;
+}
+
+export const initialFiles: { [key:string]: FileSystemNode } = {};
 
 // Types for Authentication
 export interface User {
-    id: string;
+    id: string; // This will be the Firebase uid
     username: string;
     email: string;
     provider?: 'google' | 'email';
+}
+
+// User-specific settings to be stored in Firestore
+export interface UserSettings {
+    theme: 'light' | 'dark' | 'system';
+    userApiKey: string | null;
+    liveConversationModel: LiveConversationModel;
+}
+
+export interface AppState {
+    isStoreInitialized: boolean;
+    // ... other properties
 }

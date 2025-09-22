@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { ChatMessage, Role, Attachment, Project, Model } from '../types';
-import { ArrowUp, Copy, Check, Paperclip, X, ChevronDown, SquareCode, Settings2, Microscope, Image, Video, Square, AudioLines, Mic, Download, Loader2 } from 'lucide-react';
+import { ArrowUp, Copy, Check, Paperclip, X, ChevronDown, SquareCode, Settings2, Microscope, Image, Video, Square, AudioLines, Mic, Download, Loader2, FileText, TerminalSquare, ChevronUp } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
@@ -9,6 +9,7 @@ import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { coldarkCold, coldarkDark } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import ProjectFileCard from './ProjectFileCard';
 import { transcribeAudio } from '../services/geminiService';
+//-FIX: The store is one directory up.
 import { useAppStore } from '../store';
 
 
@@ -21,9 +22,9 @@ const showLoginPrompt = () => alert("Please login for more feature & models");
 
 const LoadingDots: React.FC = () => (
   <div className="flex items-center space-x-1">
-    <span className="w-2 h-2 bg-gray-500 rounded-full dot-1"></span>
-    <span className="w-2 h-2 bg-gray-500 rounded-full dot-2"></span>
-    <span className="w-2 h-2 bg-gray-500 rounded-full dot-3"></span>
+    <span className="w-2 h-2 bg-text-secondary rounded-full dot-1"></span>
+    <span className="w-2 h-2 bg-text-secondary rounded-full dot-2"></span>
+    <span className="w-2 h-2 bg-text-secondary rounded-full dot-3"></span>
   </div>
 );
 
@@ -33,7 +34,7 @@ const WelcomeState: React.FC = () => {
   return (
     <div className="h-full flex flex-col justify-center items-center text-center p-6">
       <div className="max-w-md">
-        <h1 className="text-3xl font-semibold text-gray-800 dark:text-gray-200 mb-4">{title}</h1>
+        <h1 className="text-3xl font-semibold text-text-primary mb-4">{title}</h1>
       </div>
     </div>
   );
@@ -48,16 +49,16 @@ interface ReasoningCardProps {
 
 const ReasoningCard: React.FC<ReasoningCardProps> = ({ reasoningText, isExpanded, onToggle, markdownComponents }) => {
     return (
-        <div className="mb-4 bg-gray-100 dark:bg-gray-800/60 rounded-lg overflow-hidden">
+        <div className="mb-4 bg-card rounded-lg overflow-hidden">
             <button onClick={onToggle} className="w-full px-4 py-3 text-left flex justify-between items-center">
                 <div className="flex flex-col text-left">
-                  <span className="text-xs text-gray-500 dark:text-gray-400">Thinking</span>
-                  <span className="font-semibold text-gray-800 dark:text-gray-200 mt-1">Conceptualizing the Interface</span>
+                  <span className="text-xs text-text-secondary">Thinking</span>
+                  <span className="font-semibold text-text-primary mt-1">Show thought process</span>
                 </div>
-                <ChevronDown className={`h-4 w-4 text-gray-500 dark:text-gray-400 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                <ChevronDown className={`h-4 w-4 text-text-secondary transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
             </button>
             {isExpanded && (
-                <div className="markdown-body px-4 pb-3 text-gray-800 dark:text-gray-200 leading-relaxed border-t border-gray-200 dark:border-gray-700/50 pt-3">
+                <div className="markdown-body px-4 pb-3 text-text-primary leading-relaxed border-t border-border/50 pt-3">
                      <ReactMarkdown remarkPlugins={[remarkMath, remarkGfm]} rehypePlugins={[rehypeKatex]} components={markdownComponents}>
                         {reasoningText}
                     </ReactMarkdown>
@@ -93,16 +94,16 @@ const CodeBlock: React.FC<any> = ({ node, inline, className, children }) => {
     
     if (inline || isSingleLineBlock) {
       return (
-        <code className="bg-slate-100 text-slate-800 rounded-md px-1.5 py-0.5 font-mono text-sm dark:bg-slate-700 dark:text-slate-200">
+        <code className="bg-card text-text-primary rounded-md px-1.5 py-0.5 font-mono text-sm">
           {children}
         </code>
       );
     }
   
     return (
-      <div className="my-4 rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden font-sans bg-gray-50 dark:bg-gray-800">
-        <div className="flex justify-between items-center bg-gray-100 dark:bg-gray-900/50 px-4 py-1.5 border-b border-gray-200 dark:border-gray-700">
-          <span className="text-xs text-gray-500 font-semibold">
+      <div className="my-4 rounded-lg border border-border overflow-hidden font-sans bg-card">
+        <div className="flex justify-between items-center bg-interactive-hover px-4 py-1.5 border-b border-border">
+          <span className="text-xs text-text-secondary font-semibold">
             {language.toUpperCase()}
           </span>
           <button
@@ -110,7 +111,7 @@ const CodeBlock: React.FC<any> = ({ node, inline, className, children }) => {
             aria-label="Copy code"
             data-tooltip-text="Copy"
             data-tooltip-position="top"
-            className="p-1 text-gray-500 rounded-md hover:bg-gray-200 dark:hover:bg-gray-700 hover:text-gray-800 dark:hover:text-white transition-colors"
+            className="p-1 text-text-secondary rounded-md hover:bg-border hover:text-text-primary transition-colors"
           >
             {copied ? <Check className="h-4 w-4 text-green-500" /> : <Copy className="h-4 w-4" />}
           </button>
@@ -126,6 +127,78 @@ const CodeBlock: React.FC<any> = ({ node, inline, className, children }) => {
       </div>
     );
   };
+
+interface CodeExecutionCardProps {
+    title: string;
+    code?: string;
+    output?: string;
+}
+
+const CodeExecutionCard: React.FC<CodeExecutionCardProps> = ({ title, code, output }) => {
+    const [copied, setCopied] = useState(false);
+    const [isCollapsed, setIsCollapsed] = useState(false);
+    const contentToCopy = code || output || '';
+
+    const handleCopy = () => {
+        navigator.clipboard.writeText(contentToCopy);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+    };
+    
+    const handleDownload = () => {
+      const blob = new Blob([contentToCopy], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = title.toLowerCase().replace(/\s+/g, '_') + '.txt';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    };
+
+    return (
+        <div className="my-4 rounded-lg border border-border overflow-hidden bg-card">
+            <div className="flex justify-between items-center px-4 py-2">
+                <div className="flex items-center gap-3 text-sm font-medium text-text-primary">
+                    <span className="font-mono text-text-secondary">&lt;/&gt;</span>
+                    <span>{title}</span>
+                </div>
+                <div className="flex items-center gap-1 text-text-secondary">
+                    <button onClick={handleDownload} className="p-1.5 hover:bg-interactive-hover rounded-md" data-tooltip-text="Download" data-tooltip-position="top"><Download className="h-4 w-4" /></button>
+                    <button onClick={handleCopy} className="p-1.5 hover:bg-interactive-hover rounded-md" data-tooltip-text="Copy" data-tooltip-position="top">
+                        {copied ? <Check className="h-4 w-4 text-green-500" /> : <Copy className="h-4 w-4" />}
+                    </button>
+                    <button onClick={() => setIsCollapsed(!isCollapsed)} className="p-1.5 hover:bg-interactive-hover rounded-md" data-tooltip-text={isCollapsed ? "Expand" : "Collapse"} data-tooltip-position="top">
+                       {isCollapsed ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
+                    </button>
+                </div>
+            </div>
+            {!isCollapsed && (
+              <div className="border-t border-border">
+                  {code && (
+                      <div className="font-sans bg-card">
+                          <SyntaxHighlighter
+                              style={document.documentElement.classList.contains('dark') ? coldarkDark : coldarkCold}
+                              language="python"
+                              PreTag="div"
+                              customStyle={{ padding: '1rem', margin: 0, overflowX: 'auto', backgroundColor: 'transparent', fontSize: '0.875rem' }}
+                          >
+                              {code.replace(/\n$/, '')}
+                          </SyntaxHighlighter>
+                      </div>
+                  )}
+                  {output && (
+                       <pre className="text-sm text-text-secondary bg-interactive-hover p-4 overflow-x-auto whitespace-pre-wrap font-mono">
+                          {output}
+                      </pre>
+                  )}
+              </div>
+            )}
+        </div>
+    );
+};
+
 
 interface ChatLogProps {
   messages: ChatMessage[];
@@ -156,20 +229,20 @@ const ChatLog: React.FC<ChatLogProps> = ({ messages, isLoading, onOpenProjectVer
   };
 
   const markdownComponents: { [key: string]: React.ElementType } = {
-    h1: ({node, level, ...props}) => <h1 className="text-2xl font-bold mb-4 mt-5 border-b dark:border-gray-700 pb-2" {...props} />,
-    h2: ({node, level, ...props}) => <h2 className="text-xl font-bold mb-3 mt-4 border-b dark:border-gray-700 pb-1.5" {...props} />,
+    h1: ({node, level, ...props}) => <h1 className="text-2xl font-bold mb-4 mt-5 border-b border-border pb-2" {...props} />,
+    h2: ({node, level, ...props}) => <h2 className="text-xl font-bold mb-3 mt-4 border-b border-border pb-1.5" {...props} />,
     h3: ({node, level, ...props}) => <h3 className="text-lg font-bold mb-2 mt-3" {...props} />,
     ul: ({node, ordered, depth, ...props}) => <ul className="list-disc list-outside ml-6 mb-4 space-y-2" {...props} />,
     ol: ({node, ordered, depth, start, ...props}) => <ol className="list-decimal list-outside ml-6 mb-4 space-y-2" {...props} />,
     li: ({node, checked, index, ordered, ...props}) => <li className="mb-1" {...props} />,
     p: ({node, ...props}) => <p className="mb-4" {...props} />,
     code: CodeBlock,
-    blockquote: ({node, ...props}) => <blockquote className="border-l-4 border-gray-300 dark:border-gray-600 pl-4 my-4 italic text-gray-700 dark:text-gray-400" {...props} />,
-    table: ({node, ...props}) => <div className="overflow-x-auto my-4 border border-gray-200 dark:border-gray-700 rounded-lg"><table className="w-full text-sm" {...props} /></div>,
-    thead: ({node, ...props}) => <thead className="bg-gray-50 dark:bg-gray-800" {...props} />,
-    tr: ({node, isHeader, ...props}) => <tr className="border-b border-gray-200 dark:border-gray-700 last:border-b-0" {...props} />,
-    th: ({node, isHeader, style, ...props}) => <th className="px-4 py-2 text-left font-semibold text-gray-700 dark:text-gray-300" {...props} />,
-    td: ({node, isHeader, style, ...props}) => <td className="px-4 py-2 text-gray-700 dark:text-gray-300" {...props} />,
+    blockquote: ({node, ...props}) => <blockquote className="border-l-4 border-border pl-4 my-4 italic text-text-secondary" {...props} />,
+    table: ({node, ...props}) => <div className="overflow-x-auto my-4 border border-border rounded-lg"><table className="w-full text-sm" {...props} /></div>,
+    thead: ({node, ...props}) => <thead className="bg-card" {...props} />,
+    tr: ({node, isHeader, ...props}) => <tr className="border-b border-border last:border-b-0" {...props} />,
+    th: ({node, isHeader, style, ...props}) => <th className="px-4 py-2 text-left font-semibold text-text-primary" {...props} />,
+    td: ({node, isHeader, style, ...props}) => <td className="px-4 py-2 text-text-primary" {...props} />,
     img: ({node, ...props}) => <img className="max-w-md rounded-lg my-4" {...props} />,
   };
 
@@ -179,12 +252,32 @@ const ChatLog: React.FC<ChatLogProps> = ({ messages, isLoading, onOpenProjectVer
         {messages.map((msg, index) => {
           const isLastMessage = index === messages.length - 1;
           
+          if (msg.role === Role.TOOL) {
+            return (
+              <div key={index}>
+                {msg.toolOutput && (
+                    <CodeExecutionCard
+                        title="Code execution result"
+                        output={msg.toolOutput}
+                    />
+                )}
+              </div>
+            );
+          }
+
           if (msg.role === Role.MODEL) {
             const hasAttachments = msg.attachments && msg.attachments.length > 0;
             const hasImageAttachment = hasAttachments && msg.attachments!.some(att => att.mimeType.startsWith('image/'));
             
             return (
                 <div key={index}>
+                    {msg.codeToExecute && (
+                        <CodeExecutionCard
+                            title="Executable code"
+                            code={msg.codeToExecute}
+                        />
+                    )}
+
                     {msg.reasoning && msg.reasoning.trim() && (
                       <ReasoningCard
                         reasoningText={msg.reasoning}
@@ -199,7 +292,7 @@ const ChatLog: React.FC<ChatLogProps> = ({ messages, isLoading, onOpenProjectVer
                             <LoadingDots />
                         </div>
                     ) : msg.content.trim() !== '' ? (
-                        <div className="markdown-body w-full text-gray-800 dark:text-gray-200 leading-relaxed">
+                        <div className="markdown-body w-full text-text-primary leading-relaxed">
                             <ReactMarkdown remarkPlugins={[remarkMath, remarkGfm]} rehypePlugins={[rehypeKatex]} components={markdownComponents}>
                                 {msg.content}
                             </ReactMarkdown>
@@ -211,18 +304,18 @@ const ChatLog: React.FC<ChatLogProps> = ({ messages, isLoading, onOpenProjectVer
                         <div className="mt-4 flex flex-wrap gap-4">
                             {msg.attachments!.map((att, attIndex) => (
                                 <div key={attIndex} className="relative group max-w-sm">
-                                  <button onClick={() => onOpenFilePreview(att)} className="block w-full h-full cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 rounded-lg">
+                                  <button onClick={() => onOpenFilePreview(att)} className="block w-full h-full cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 rounded-lg">
                                     {att.mimeType.startsWith('image/') && (
-                                      <img src={att.dataUrl} alt={att.name} className="max-h-96 rounded-lg object-contain border border-gray-200 dark:border-gray-700" />
+                                      <img src={att.dataUrl} alt={att.name} className="max-h-96 rounded-lg object-contain border border-border" />
                                     )}
                                     {att.mimeType.startsWith('video/') && (
-                                      <video src={att.dataUrl} controls autoPlay muted loop className="max-h-96 rounded-lg object-contain border border-gray-200 dark:border-gray-700" />
+                                      <video src={att.dataUrl} controls autoPlay muted loop className="max-h-96 rounded-lg object-contain border border-border" />
                                     )}
                                   </button>
                                   <a 
                                       href={att.dataUrl} 
                                       download={att.name}
-                                      className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center gap-2 px-3 py-1.5 bg-gray-900/60 text-white rounded-md text-sm hover:bg-gray-900/80 backdrop-blur-sm"
+                                      className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center gap-2 px-3 py-1.5 bg-black/60 text-white rounded-md text-sm hover:bg-black/80 backdrop-blur-sm"
                                       aria-label={`Download ${att.name}`}
                                       data-tooltip-text="Download"
                                       data-tooltip-position="top"
@@ -233,10 +326,30 @@ const ChatLog: React.FC<ChatLogProps> = ({ messages, isLoading, onOpenProjectVer
                             ))}
                         </div>
                     )}
+                    
+                    {msg.citations && msg.citations.length > 0 && (
+                        <div className="mt-4 pt-4 border-t border-border">
+                            <h4 className="text-sm font-semibold text-text-secondary mb-2 flex items-center gap-2">
+                                <FileText className="w-4 h-4"/>
+                                Cited Sources
+                            </h4>
+                            <div className="flex flex-wrap gap-2">
+                                {msg.citations.map((citation, i) => (
+                                    <span
+                                        key={i}
+                                        className="text-xs bg-card text-text-primary px-2.5 py-1.5 rounded-full"
+                                        title={citation.sourceName}
+                                    >
+                                       {citation.sourceName}
+                                    </span>
+                                ))}
+                            </div>
+                        </div>
+                    )}
 
                     {msg.groundingChunks && msg.groundingChunks.length > 0 && (
-                        <div className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700">
-                            <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-400 mb-2 flex items-center gap-2">
+                        <div className="mt-4 pt-4 border-t border-border">
+                            <h4 className="text-sm font-semibold text-text-secondary mb-2 flex items-center gap-2">
                                 <img src="https://www.google.com/favicon.ico" alt="Google icon" className="w-4 h-4"/>
                                 Sources
                             </h4>
@@ -247,7 +360,7 @@ const ChatLog: React.FC<ChatLogProps> = ({ messages, isLoading, onOpenProjectVer
                                         href={chunk.web.uri}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="text-xs bg-gray-100 dark:bg-gray-800 text-blue-600 dark:text-blue-400 px-2.5 py-1.5 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors block max-w-xs truncate"
+                                        className="text-xs bg-card text-accent px-2.5 py-1.5 rounded-full hover:bg-interactive-hover transition-colors block max-w-xs truncate"
                                         title={chunk.web.title || chunk.web.uri}
                                     >
                                        {chunk.web.title || new URL(chunk.web.uri).hostname}
@@ -265,7 +378,7 @@ const ChatLog: React.FC<ChatLogProps> = ({ messages, isLoading, onOpenProjectVer
                         <div className="mt-2 flex items-center gap-2">
                             <button
                                 onClick={() => handleCopy(msg.content, index)}
-                                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 p-1 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+                                className="text-text-secondary hover:text-text-primary p-1 rounded-full hover:bg-interactive-hover transition-colors"
                                 aria-label="Copy response"
                                 data-tooltip-text="Copy"
                                 data-tooltip-position="top"
@@ -280,16 +393,16 @@ const ChatLog: React.FC<ChatLogProps> = ({ messages, isLoading, onOpenProjectVer
           
           return (
             <div key={index} className="flex justify-end">
-              <div className="rounded-xl rounded-tr-[0.15rem] px-4 py-3 max-w-[80%] bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200">
+              <div className="rounded-xl rounded-tr-[0.15rem] px-4 py-3 max-w-[80%] bg-card text-text-primary">
                 {msg.attachments && msg.attachments.length > 0 && (
                   <div className="flex flex-wrap gap-2 mb-2">
                     {msg.attachments.map((file, fileIndex) => (
                       <div key={fileIndex} className="relative">
-                        <button onClick={() => onOpenFilePreview(file)} className="block w-full h-full text-left cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 rounded-lg">
+                        <button onClick={() => onOpenFilePreview(file)} className="block w-full h-full text-left cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 rounded-lg">
                           {file.mimeType.startsWith('image/') ? (
                             <img src={file.dataUrl} alt={file.name} className="max-w-xs max-h-48 rounded-lg object-contain" />
                           ) : (
-                            <div className="p-2 bg-gray-200 dark:bg-gray-700 rounded-lg text-xs">
+                            <div className="p-2 bg-interactive-hover rounded-lg text-xs">
                               {file.name}
                             </div>
                           )}
@@ -327,13 +440,16 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ messages, isMobile }) => {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
 
-  const activeBaseModel = useMemo<Model | undefined>(() => {
-    if (typeof store.selectedModel === 'string' && store.selectedModel.startsWith('tunedModels/')) {
-        return store.tunedModels.find(m => m.id === store.selectedModel)?.baseModel;
+  const activeBaseModel = useMemo<Model>(() => {
+    const selected = store.selectedModel;
+    if (selected.startsWith('sourceset-')) {
+        return Model.GEMINI_2_5_FLASH;
     }
-    if (Object.values(Model).includes(store.selectedModel as Model)) return store.selectedModel as Model;
-    return undefined;
-  }, [store.selectedModel, store.tunedModels]);
+    if (Object.values(Model).includes(selected as Model)) {
+        return selected as Model;
+    }
+    return Model.GEMINI_2_5_FLASH; // Sensible default
+  }, [store.selectedModel]);
 
   const isTextToImageModel = useMemo(() => activeBaseModel ? [
     Model.IMAGEN_4_0_GENERATE_001, 
@@ -341,10 +457,15 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ messages, isMobile }) => {
     Model.IMAGEN_4_0_FAST_GENERATE_001, 
     Model.IMAGEN_3_0_GENERATE_002
   ].includes(activeBaseModel as Model) : false, [activeBaseModel]);
-  const isImageEditModel = useMemo(() => activeBaseModel === Model.GEMINI_2_5_FLASH_IMAGE_PREVIEW || activeBaseModel === Model.GEMINI_2_0_FLASH_IMAGE_PREVIEW_GENERATION, [activeBaseModel]);
+  const isImageEditModel = useMemo(() => activeBaseModel === Model.GEMINI_2_5_FLASH_IMAGE_PREVIEW || activeBaseModel === Model.GEMINI_2_0_FLASH_IMAGE_PREVIEW, [activeBaseModel]);
   const isVideoModel = useMemo(() => activeBaseModel ? [Model.VEO_2_0_GENERATE_001, Model.VEO_3_0_GENERATE_PREVIEW, Model.VEO_3_0_FAST_GENERATE_PREVIEW].includes(activeBaseModel as Model) : false, [activeBaseModel]);
+  const isTextOnlyGemmaModel = useMemo(() => [
+    Model.GEMMA_3_1B,
+    Model.GEMMA_3N_E4B,
+    Model.GEMMA_3N_E2B,
+  ].includes(activeBaseModel as Model), [activeBaseModel]);
   
-  const isAttachmentDisabled = isGuest || isTextToImageModel;
+  const isAttachmentDisabled = isGuest || isTextToImageModel || isTextOnlyGemmaModel;
 
 
   useEffect(() => {
@@ -595,7 +716,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ messages, isMobile }) => {
           return (
               <button
                   type="button"
-                  className="w-10 h-10 text-gray-500 rounded-lg flex items-center justify-center"
+                  className="w-10 h-10 text-text-secondary rounded-lg flex items-center justify-center"
                   disabled
               >
                   <Loader2 className="h-5 w-5 animate-spin" />
@@ -608,7 +729,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ messages, isMobile }) => {
               <button
                   type="button"
                   onClick={handleMicClick}
-                  className="w-10 h-10 bg-gray-100 rounded-lg flex items-center justify-center transition-colors dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700"
+                  className="w-10 h-10 bg-card rounded-lg flex items-center justify-center transition-colors hover:bg-interactive-hover"
                   aria-label="Stop recording"
                   data-tooltip-text="Stop recording"
                   data-tooltip-position="top"
@@ -623,7 +744,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ messages, isMobile }) => {
               <button 
                   type="button"
                   onClick={handleMicClick}
-                  className={`w-10 h-10 text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-400 rounded-lg flex items-center justify-center transition-colors hover:bg-gray-100 dark:hover:bg-gray-800 ${isGuest ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  className={`w-10 h-10 text-text-secondary hover:text-text-primary rounded-lg flex items-center justify-center transition-colors hover:bg-interactive-hover ${isGuest ? 'opacity-50 cursor-not-allowed' : ''}`}
                   aria-label="Start Voice Input"
                   data-tooltip-text="Voice Input"
                   data-tooltip-position="top"
@@ -637,7 +758,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ messages, isMobile }) => {
       return (
           <button
               type="submit"
-              className="w-10 h-10 bg-blue-600 text-white rounded-lg flex items-center justify-center hover:bg-blue-700 transition-colors disabled:bg-blue-300 disabled:cursor-not-allowed dark:disabled:bg-blue-800"
+              className="w-10 h-10 bg-accent text-white rounded-lg flex items-center justify-center hover:bg-accent-hover transition-colors disabled:bg-accent/50 disabled:cursor-not-allowed"
               aria-label="Send message"
               data-tooltip-text="Send message"
               data-tooltip-position="top"
@@ -650,7 +771,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ messages, isMobile }) => {
 
 
   return (
-    <div className="flex-1 flex flex-col bg-white dark:bg-gray-950 h-full overflow-hidden">
+    <div className="flex-1 flex flex-col bg-background h-full overflow-hidden">
       <div className="relative flex-1">
         <div className="absolute inset-0 overflow-y-auto [scrollbar-gutter:stable] hover-scrollbar">
             {messages.length === 0 && !store.isLoading ? (
@@ -664,7 +785,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ messages, isMobile }) => {
             />
             )}
         </div>
-        <div className="absolute bottom-0 left-0 right-0 h-20 bg-gradient-to-t from-white to-transparent dark:from-gray-950 pointer-events-none"></div>
+        <div className="absolute bottom-0 left-0 right-0 h-20 bg-gradient-to-t from-background to-transparent pointer-events-none"></div>
       </div>
 
       {isMobile && isToolsBottomSheetOpen && (
@@ -673,33 +794,33 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ messages, isMobile }) => {
               className="fixed inset-0 bg-black/50 z-40 animate-fade-in" 
               onClick={() => setIsToolsBottomSheetOpen(false)}
           />
-          <div className="fixed bottom-0 left-0 right-0 bg-white dark:bg-gray-900 rounded-t-2xl z-50 p-4 pb-6 shadow-lg animate-slide-up">
-              <div className="w-10 h-1 bg-gray-300 dark:bg-gray-600 rounded-full mx-auto mb-4"></div>
+          <div className="fixed bottom-0 left-0 right-0 bg-background rounded-t-2xl z-50 p-4 pb-6 shadow-lg animate-slide-up">
+              <div className="w-10 h-1 bg-border rounded-full mx-auto mb-4"></div>
               <div className="mb-4 px-2">
-                  <p className="font-semibold text-lg text-gray-800 dark:text-gray-200">Tools</p>
+                  <p className="font-semibold text-lg text-text-primary">Tools</p>
               </div>
               <div className="space-y-2">
                   <button
                       onClick={() => { store.toggleCodeInterpreter(); setIsToolsBottomSheetOpen(false); }}
-                      className={`w-full text-left flex items-center gap-3 px-4 py-3 text-base rounded-lg transition-colors ${store.isCodeInterpreterToggled ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'}`}
+                      className={`w-full text-left flex items-center gap-3 px-4 py-3 text-base rounded-lg transition-colors ${store.isCodeInterpreterActive ? 'bg-accent/10 text-accent' : 'text-text-primary hover:bg-interactive-hover'}`}
                   >
                       <SquareCode className="h-5 w-5" /> Code Interpreter
                   </button>
                   <button
                       onClick={() => { store.toggleDeepResearch(); setIsToolsBottomSheetOpen(false); }}
-                      className={`w-full text-left flex items-center gap-3 px-4 py-3 text-base rounded-lg transition-colors ${store.isDeepResearchToggled ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'}`}
+                      className={`w-full text-left flex items-center gap-3 px-4 py-3 text-base rounded-lg transition-colors ${store.isDeepResearchToggled ? 'bg-accent/10 text-accent' : 'text-text-primary hover:bg-interactive-hover'}`}
                   >
                       <Microscope className="h-5 w-5" /> Deep Research
                   </button>
                   <button
                       onClick={() => { store.toggleImageTool(); setIsToolsBottomSheetOpen(false); }}
-                      className={`w-full text-left flex items-center gap-3 px-4 py-3 text-base rounded-lg transition-colors ${store.isImageToolActive ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'}`}
+                      className={`w-full text-left flex items-center gap-3 px-4 py-3 text-base rounded-lg transition-colors ${store.isImageToolActive ? 'bg-accent/10 text-accent' : 'text-text-primary hover:bg-interactive-hover'}`}
                   >
                       <Image className="h-5 w-5" /> Images
                   </button>
                   <button
                       onClick={() => { store.toggleVideoTool(); setIsToolsBottomSheetOpen(false); }}
-                      className={`w-full text-left flex items-center gap-3 px-4 py-3 text-base rounded-lg transition-colors ${store.isVideoToolActive ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'}`}
+                      className={`w-full text-left flex items-center gap-3 px-4 py-3 text-base rounded-lg transition-colors ${store.isVideoToolActive ? 'bg-accent/10 text-accent' : 'text-text-primary hover:bg-interactive-hover'}`}
                   >
                       <Video className="h-5 w-5" /> Videos
                   </button>
@@ -720,11 +841,11 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ messages, isMobile }) => {
             className="relative"
           >
             {isDragging && (
-              <div className="absolute inset-0 z-10 bg-blue-100/75 dark:bg-blue-900/75 border-2 border-dashed border-blue-500 rounded-lg flex items-center justify-center pointer-events-none">
-                <span className="text-blue-600 dark:text-blue-300 font-semibold text-lg">Drop files to attach</span>
+              <div className="absolute inset-0 z-10 bg-accent/20 border-2 border-dashed border-accent rounded-lg flex items-center justify-center pointer-events-none">
+                <span className="text-accent font-semibold text-lg">Drop files to attach</span>
               </div>
             )}
-            <div className="w-full border border-gray-200 dark:border-gray-700 rounded-lg flex flex-col focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-transparent transition-all duration-200">
+            <div className="w-full border border-border rounded-lg flex flex-col focus-within:ring-2 focus-within:ring-accent focus-within:border-transparent transition-all duration-200">
                 {attachedFiles.length > 0 && (
                   <div className="px-4 pt-3 flex flex-wrap gap-2">
                     {attachedFiles.map((file, index) => (
@@ -732,14 +853,14 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ messages, isMobile }) => {
                         {file.mimeType.startsWith('image/') ? (
                           <img src={file.dataUrl} alt={file.name} className="h-16 w-16 rounded-md object-cover" />
                         ) : (
-                          <div className="h-16 w-16 bg-gray-200 dark:bg-gray-700 rounded-md flex items-center justify-center p-1" title={file.name}>
-                            <span className="text-xs text-gray-600 dark:text-gray-300 text-center break-all line-clamp-3">{file.name}</span>
+                          <div className="h-16 w-16 bg-card rounded-md flex items-center justify-center p-1" title={file.name}>
+                            <span className="text-xs text-text-secondary text-center break-all line-clamp-3">{file.name}</span>
                           </div>
                         )}
                         <button 
                           type="button"
                           onClick={() => handleRemoveFile(index)} 
-                          className="absolute -top-1 -right-1 bg-gray-700 dark:bg-gray-300 text-white dark:text-black rounded-full h-4 w-4 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                          className="absolute -top-1 -right-1 bg-text-secondary text-background rounded-full h-4 w-4 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
                           aria-label={`Remove ${file.name}`}
                           data-tooltip-text="Remove"
                           data-tooltip-position="top"
@@ -762,7 +883,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ messages, isMobile }) => {
                         }
                     }}
                     placeholder={placeholder}
-                    className={`w-full resize-none focus:outline-none bg-transparent text-sm hover-scrollbar [scrollbar-gutter:stable] text-gray-800 dark:text-gray-200 placeholder:text-gray-400 dark:placeholder:text-gray-500 ${attachedFiles.length > 0 ? 'px-4 pt-2 pb-4' : 'p-4'}`}
+                    className={`w-full resize-none focus:outline-none bg-transparent text-sm hover-scrollbar [scrollbar-gutter:stable] text-text-primary placeholder:text-text-secondary ${attachedFiles.length > 0 ? 'px-4 pt-2 pb-4' : 'p-4'}`}
                     disabled={store.isLoading || isVoiceRecording || isStreamingText}
                     style={{maxHeight: '200px'}}
                 />
@@ -781,7 +902,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ messages, isMobile }) => {
                         onClick={handleAttachClick} 
                         data-tooltip-text="Attach files" 
                         data-tooltip-position="top" 
-                        className="text-gray-400 hover:text-gray-600 p-2 rounded-lg hover:bg-gray-100 transition-colors dark:text-gray-500 dark:hover:text-gray-400 dark:hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed" 
+                        className="text-text-secondary hover:text-text-primary p-2 rounded-lg hover:bg-interactive-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed" 
                         aria-label="Attach files"
                         disabled={isAttachmentDisabled}
                       >
@@ -791,7 +912,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ messages, isMobile }) => {
                         <button
                           type="button"
                           onClick={handleToolsButtonClick}
-                          className={`p-2 rounded-lg transition-colors ${isGuest ? 'opacity-50 cursor-not-allowed' : ''} ${isToolsMenuOpen || isToolsBottomSheetOpen ? 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300' : 'text-gray-400 hover:text-gray-600 hover:bg-gray-100 dark:text-gray-500 dark:hover:text-gray-400 dark:hover:bg-gray-800'}`}
+                          className={`p-2 rounded-lg transition-colors ${isGuest ? 'opacity-50 cursor-not-allowed' : ''} ${isToolsMenuOpen || isToolsBottomSheetOpen ? 'bg-interactive-hover text-text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-interactive-hover'}`}
                           aria-label="Tools"
                           aria-haspopup="true"
                           aria-expanded={isToolsMenuOpen}
@@ -811,7 +932,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ messages, isMobile }) => {
                                 <button
                                   type="button"
                                   onClick={store.toggleCodeInterpreter}
-                                  className={`flex items-center gap-2 whitespace-nowrap px-3 py-2 rounded-lg border shadow-sm transition-colors text-sm font-medium ${store.isCodeInterpreterToggled ? 'bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-900/50 dark:text-blue-300 dark:border-blue-700' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50 dark:bg-gray-950 dark:text-gray-300 dark:border-gray-700 dark:hover:bg-gray-800'}`}
+                                  className={`flex items-center gap-2 whitespace-nowrap px-3 py-2 rounded-lg border shadow-sm transition-colors text-sm font-medium ${store.isCodeInterpreterActive ? 'bg-accent/10 text-accent border-accent/20' : 'bg-background text-text-primary border-border hover:bg-interactive-hover'}`}
                                   role="menuitem"
                                 >
                                     <SquareCode className="h-5 w-5 flex-shrink-0" />
@@ -820,7 +941,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ messages, isMobile }) => {
                                  <button
                                   type="button"
                                   onClick={store.toggleDeepResearch}
-                                  className={`flex items-center gap-2 whitespace-nowrap px-3 py-2 rounded-lg border shadow-sm transition-colors text-sm font-medium ${store.isDeepResearchToggled ? 'bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-900/50 dark:text-blue-300 dark:border-blue-700' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50 dark:bg-gray-950 dark:text-gray-300 dark:border-gray-700 dark:hover:bg-gray-800'}`}
+                                  className={`flex items-center gap-2 whitespace-nowrap px-3 py-2 rounded-lg border shadow-sm transition-colors text-sm font-medium ${store.isDeepResearchToggled ? 'bg-accent/10 text-accent border-accent/20' : 'bg-background text-text-primary border-border hover:bg-interactive-hover'}`}
                                   role="menuitem"
                                 >
                                     <Microscope className="h-5 w-5 flex-shrink-0" />
@@ -829,7 +950,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ messages, isMobile }) => {
                                  <button
                                   type="button"
                                   onClick={store.toggleImageTool}
-                                  className={`flex items-center gap-2 whitespace-nowrap px-3 py-2 rounded-lg border shadow-sm transition-colors text-sm font-medium ${store.isImageToolActive ? 'bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-900/50 dark:text-blue-300 dark:border-blue-700' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50 dark:bg-gray-950 dark:text-gray-300 dark:border-gray-700 dark:hover:bg-gray-800'}`}
+                                  className={`flex items-center gap-2 whitespace-nowrap px-3 py-2 rounded-lg border shadow-sm transition-colors text-sm font-medium ${store.isImageToolActive ? 'bg-accent/10 text-accent border-accent/20' : 'bg-background text-text-primary border-border hover:bg-interactive-hover'}`}
                                   role="menuitem"
                                 >
                                     <Image className="h-5 w-5 flex-shrink-0" />
@@ -838,7 +959,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ messages, isMobile }) => {
                                  <button
                                   type="button"
                                   onClick={store.toggleVideoTool}
-                                  className={`flex items-center gap-2 whitespace-nowrap px-3 py-2 rounded-lg border shadow-sm transition-colors text-sm font-medium ${store.isVideoToolActive ? 'bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-900/50 dark:text-blue-300 dark:border-blue-700' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50 dark:bg-gray-950 dark:text-gray-300 dark:border-gray-700 dark:hover:bg-gray-800'}`}
+                                  className={`flex items-center gap-2 whitespace-nowrap px-3 py-2 rounded-lg border shadow-sm transition-colors text-sm font-medium ${store.isVideoToolActive ? 'bg-accent/10 text-accent border-accent/20' : 'bg-background text-text-primary border-border hover:bg-interactive-hover'}`}
                                   role="menuitem"
                                 >
                                     <Video className="h-5 w-5 flex-shrink-0" />
@@ -866,7 +987,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ messages, isMobile }) => {
                                 <button 
                                     type="button"
                                     onClick={handleStartLiveConversation}
-                                    className={`w-10 h-10 text-gray-600 bg-gray-100 rounded-lg flex items-center justify-center transition-colors dark:text-gray-300 dark:bg-gray-800 ${isGuest ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                    className={`w-10 h-10 text-text-primary bg-card rounded-lg flex items-center justify-center transition-colors ${isGuest ? 'opacity-50 cursor-not-allowed' : ''}`}
                                     aria-label="Voice Mode"
                                     data-tooltip-text="Voice Mode"
                                     data-tooltip-position="top"
@@ -881,7 +1002,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ messages, isMobile }) => {
             </div>
           </form>
           <div className="mt-2 h-4">
-            <p className={`text-xs text-center text-gray-500 transition-opacity duration-300 ${messages.length > 0 ? 'opacity-100' : 'opacity-0'}`}>
+            <p className={`text-xs text-center text-text-secondary transition-opacity duration-300 ${messages.length > 0 ? 'opacity-100' : 'opacity-0'}`}>
               AI can make mistakes. Consider checking important information.
             </p>
           </div>

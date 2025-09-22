@@ -1,6 +1,6 @@
 {
-  "name": "REXPro AI",
-  "description": "REXPro AI (Advanced Gemini Playground) Edition",
+  "name": "REXPro AI - v2",
+  "description": "REXPro AI (Advanced Gemini Playground) Edition - v2",
   "requestFramePermissions": [
     "microphone",
     "camera",

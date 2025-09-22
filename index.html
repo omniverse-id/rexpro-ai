@@ -4,205 +4,202 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Gemini AI Playground</title>
+    <title>REXPro AI</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
       tailwind.config = {
-        darkMode: 'class'
+        darkMode: 'class',
+        theme: {
+          extend: {
+            colors: {
+              'background': 'var(--color-background)',
+              'card': 'var(--color-card)',
+              'interactive-hover': 'var(--color-interactive-hover)',
+              'border': 'var(--color-border)',
+              'text-primary': 'var(--color-text-primary)',
+              'text-secondary': 'var(--color-text-secondary)',
+              'accent': 'var(--color-accent)',
+              'accent-hover': 'var(--color-accent-hover)',
+            }
+          }
+        }
       }
     </script>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
-    <script src="https://cdn.jsdelivr.net/pyodide/v0.25.1/full/pyodide.js"></script>
-    <script type="importmap">
-{
-  "imports": {
-    "lucide-react": "https://esm.sh/lucide-react@^0.540.0",
-    "@google/genai": "https://esm.sh/@google/genai@^1.14.0",
-    "react-dom/": "https://esm.sh/react-dom@^19.1.1/",
-    "react/": "https://esm.sh/react@^19.1.1/",
-    "react": "https://esm.sh/react@^19.1.1",
-    "react-markdown": "https://esm.sh/react-markdown@^9.0.1",
-    "remark-gfm": "https://esm.sh/remark-gfm@^4.0.0",
-    "remark-math": "https://esm.sh/remark-math@^3.0.1",
-    "rehype-katex": "https://esm.sh/rehype-katex@^7.0.0",
-    "react-syntax-highlighter": "https://esm.sh/react-syntax-highlighter@^15.5.0",
-    "react-syntax-highlighter/dist/esm/styles/prism": "https://esm.sh/react-syntax-highlighter@^15.5.0/dist/esm/styles/prism",
-    "react-syntax-highlighter/": "https://esm.sh/react-syntax-highlighter@^15.6.3/",
-    "@monaco-editor/react": "https://esm.sh/@monaco-editor/react@^4.6.0",
-    "jszip": "https://esm.sh/jszip@3.10.1",
-    "zustand": "https://esm.sh/zustand@^4.5.4",
-    "zustand/middleware": "https://esm.sh/zustand@^4.5.4/middleware",
-    "zustand/": "https://aistudiocdn.com/zustand@^5.0.8/"
-  }
-}
-</script>
     <style>
-      .full-height-app {
-        height: 100vh; /* Fallback */
-        height: var(--app-height, 100vh);
+      :root {
+        /* Light Theme Palette (derived from user request) */
+        --color-background-light: #ffffff;
+        --color-card-light: #f3f4f6;
+        --color-interactive-hover-light: #e5e7eb;
+        --color-border-light: #d1d5db;
+        --color-text-primary-light: #363636;
+        --color-text-secondary-light: #6b7280;
+        --color-accent-light: #2563eb;
+        --color-accent-hover-light: #1d4ed8;
+
+        /* Dark Theme Palette (derived from user request) */
+        --color-background-dark: #1c1c1c;
+        --color-card-dark: #2a2a2a;
+        --color-interactive-hover-dark: #3c3c3c;
+        --color-border-dark: #4a4a4a;
+        --color-text-primary-dark: #e3e3e3;
+        --color-text-secondary-dark: #9ca3af;
+        --color-accent-dark: #3b82f6;
+        --color-accent-hover-dark: #2563eb;
+
+        /* Default to Light Theme */
+        --color-background: var(--color-background-light);
+        --color-card: var(--color-card-light);
+        --color-interactive-hover: var(--color-interactive-hover-light);
+        --color-border: var(--color-border-light);
+        --color-text-primary: var(--color-text-primary-light);
+        --color-text-secondary: var(--color-text-secondary-light);
+        --color-accent: var(--color-accent-light);
+        --color-accent-hover: var(--color-accent-hover-light);
+
+        /* Scrollbar variables */
+        --scrollbar-track: var(--color-background-light);
+        --scrollbar-thumb: var(--color-background-light);
+        --scrollbar-thumb-hover: #d1d5db;
+
+        /* Slider variables */
+        --slider-track-bg: var(--color-interactive-hover-light);
+        --slider-thumb-bg: var(--color-text-secondary-light);
+        --slider-progress-bg: var(--color-text-secondary-light);
       }
-      @keyframes blink {
-        0%, 100% { opacity: 0.2; }
-        20% { opacity: 1; }
+
+      .dark {
+        /* Dark Theme Overrides */
+        --color-background: var(--color-background-dark);
+        --color-card: var(--color-card-dark);
+        --color-interactive-hover: var(--color-interactive-hover-dark);
+        --color-border: var(--color-border-dark);
+        --color-text-primary: var(--color-text-primary-dark);
+        --color-text-secondary: var(--color-text-secondary-dark);
+        --color-accent: var(--color-accent-dark);
+        --color-accent-hover: var(--color-accent-hover-dark);
+        
+        /* Scrollbar dark theme */
+        --scrollbar-track: var(--color-background-dark);
+        --scrollbar-thumb: var(--color-background-dark);
+        --scrollbar-thumb-hover: #4b5563;
+
+        /* Slider dark theme */
+        --slider-track-bg: var(--color-card-dark);
+        --slider-thumb-bg: var(--color-text-secondary-dark);
+        --slider-progress-bg: var(--color-text-secondary-dark);
       }
+
+      /* Scrollbar styles with CSS variables */
+      .hover-scrollbar::-webkit-scrollbar { width: 8px; height: 8px; }
+      .hover-scrollbar::-webkit-scrollbar-track { background: var(--scrollbar-track); }
+      .hover-scrollbar::-webkit-scrollbar-thumb { background-color: var(--scrollbar-thumb); border-radius: 4px; }
+      .hover-scrollbar:hover::-webkit-scrollbar-thumb { background-color: var(--scrollbar-thumb-hover); }
+      .hover-scrollbar { scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track); }
+
+      /* Custom Slider Styles */
+      .custom-slider {
+          -webkit-appearance: none;
+          appearance: none;
+          width: 100%;
+          background: transparent;
+          cursor: pointer;
+      }
+      .custom-slider::-webkit-slider-runnable-track {
+          width: 100%;
+          height: 4px;
+          border-radius: 2px;
+          background: linear-gradient(to right, var(--slider-progress-bg) var(--progress, 0%), var(--slider-track-bg) var(--progress, 0%));
+      }
+      .custom-slider::-webkit-slider-thumb {
+          -webkit-appearance: none;
+          appearance: none;
+          height: 16px;
+          width: 16px;
+          border-radius: 50%;
+          background: var(--slider-thumb-bg);
+          margin-top: -6px; /* (track height - thumb height) / 2 */
+      }
+      .custom-slider::-moz-range-track {
+          width: 100%;
+          height: 4px;
+          border-radius: 2px;
+          background: var(--slider-track-bg);
+      }
+      .custom-slider::-moz-range-progress {
+          height: 4px;
+          border-radius: 2px;
+          background: var(--slider-progress-bg);
+      }
+      .custom-slider::-moz-range-thumb {
+          height: 16px;
+          width: 16px;
+          border-radius: 50%;
+          background: var(--slider-thumb-bg);
+          border: none;
+      }
+
+      .full-height-app { height: 100vh; height: var(--app-height, 100vh); }
+      @keyframes blink { 0%, 100% { opacity: 0.2; } 20% { opacity: 1; } }
       .dot-1 { animation: blink 1.4s infinite; animation-delay: 0s; }
       .dot-2 { animation: blink 1.4s infinite; animation-delay: 0.2s; }
       .dot-3 { animation: blink 1.4s infinite; animation-delay: 0.4s; }
+      .no-scrollbar::-webkit-scrollbar { display: none; }
+      .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+      @keyframes slide-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+      .animate-slide-up { animation: slide-up 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94); }
+      @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+      .animate-fade-in { animation: fade-in 0.3s ease-out; }
       
-      /* Custom Hover Scrollbar Styles */
-      /* For Webkit-based browsers (Chrome, Safari, Edge) */
-      .hover-scrollbar::-webkit-scrollbar {
-        width: 8px;
-        height: 8px;
-      }
-      .hover-scrollbar::-webkit-scrollbar-track {
-        /* Camouflage track with component background color */
-        background: #ffffff;
-      }
-      .dark .hover-scrollbar::-webkit-scrollbar-track {
-         /* Camouflage track with component background color */
-        background: #111827; /* gray-900 */
-      }
-      .hover-scrollbar::-webkit-scrollbar-thumb {
-        /* Hide thumb by matching the track color */
-        background-color: #ffffff; 
-        border-radius: 4px;
-      }
-      .dark .hover-scrollbar::-webkit-scrollbar-thumb {
-        /* Hide thumb by matching the track color */
-        background-color: #111827;
-      }
-
-      .hover-scrollbar:hover::-webkit-scrollbar-thumb {
-        background-color: #d1d5db; /* gray-300 */
-      }
-      .dark .hover-scrollbar:hover::-webkit-scrollbar-thumb {
-        background-color: #4b5563; /* dark: gray-600 */
-      }
-      .hover-scrollbar::-webkit-scrollbar-thumb:hover {
-        background-color: #9ca3af; /* gray-400 */
-      }
-      .dark .hover-scrollbar:hover::-webkit-scrollbar-thumb:hover {
-        background-color: #6b7280; /* dark: gray-500 */
-      }
-
-      /* For Firefox */
-      .hover-scrollbar {
-        scrollbar-width: thin;
-        scrollbar-color: transparent transparent;
-      }
-      .hover-scrollbar:hover {
-        scrollbar-color: #d1d5db transparent; /* thumb color track color */
-      }
-      .dark .hover-scrollbar:hover {
-        scrollbar-color: #4b5563 transparent;
-      }
-
-      /* Hide scrollbar utility */
-      .no-scrollbar::-webkit-scrollbar {
-        display: none;
-      }
-      .no-scrollbar {
-        -ms-overflow-style: none;  /* IE and Edge */
-        scrollbar-width: none;  /* Firefox */
-      }
-
-      /* Animations for Bottom Sheet */
-      @keyframes slide-up {
-        from { transform: translateY(100%); }
-        to { transform: translateY(0); }
-      }
-      .animate-slide-up {
-        animation: slide-up 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
-      }
-      @keyframes fade-in {
-        from { opacity: 0; }
-        to { opacity: 1; }
-      }
-      .animate-fade-in {
-        animation: fade-in 0.3s ease-out;
-      }
-
-      /* Custom Tooltip Styles */
-      [data-tooltip-text] {
-          position: relative;
-      }
-      [data-tooltip-text]::before,
-      [data-tooltip-text]::after {
-          position: absolute;
-          visibility: hidden;
-          opacity: 0;
-          transition: opacity 0.2s ease-in-out;
-          z-index: 50;
-          pointer-events: none;
-      }
-      [data-tooltip-text]::before {
-          content: attr(data-tooltip-text);
-          background-color: #1f2937;
-          color: #ffffff;
-          font-size: 0.75rem;
-          line-height: 1rem;
-          padding: 4px 8px;
-          border-radius: 4px;
-          white-space: nowrap;
-      }
-      .dark [data-tooltip-text]::before {
-           background-color: #f9fafb;
-           color: #1f2937;
-      }
-      [data-tooltip-text]::after {
-          content: '';
-          border-style: solid;
-          border-width: 5px;
-      }
-      @media (min-width: 768px) {
-        [data-tooltip-text]:hover::before,
-        [data-tooltip-text]:hover::after {
-            visibility: visible;
-            opacity: 1;
-            transition-delay: 0.4s;
-        }
-      }
+      /* Tooltip styles with CSS variables */
+      [data-tooltip-text] { position: relative; }
+      [data-tooltip-text]::before, [data-tooltip-text]::after { position: absolute; visibility: hidden; opacity: 0; transition: opacity 0.2s ease-in-out; z-index: 50; pointer-events: none; }
+      [data-tooltip-text]::before { content: attr(data-tooltip-text); background-color: var(--color-text-secondary); color: var(--color-background); font-size: 0.75rem; line-height: 1rem; padding: 4px 8px; border-radius: 4px; white-space: nowrap; }
+      [data-tooltip-text]::after { content: ''; border-style: solid; border-width: 5px; }
+      @media (min-width: 768px) { [data-tooltip-text]:hover::before, [data-tooltip-text]:hover::after { visibility: visible; opacity: 1; transition-delay: 0.4s; } }
       [data-tooltip-position='top']::before { bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 7px; }
-      [data-tooltip-position='top']::after { border-color: #1f2937 transparent transparent transparent; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 2px; }
-      .dark [data-tooltip-position='top']::after { border-color: #f9fafb transparent transparent transparent; }
+      [data-tooltip-position='top']::after { border-color: var(--color-text-secondary) transparent transparent transparent; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 2px; }
       [data-tooltip-position='bottom']::before { top: 100%; left: 50%; transform: translateX(-50%); margin-top: 7px; }
-      [data-tooltip-position='bottom']::after { border-color: transparent transparent #1f2937 transparent; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 2px; }
-      .dark [data-tooltip-position='bottom']::after { border-color: transparent transparent #f9fafb transparent; }
+      [data-tooltip-position='bottom']::after { border-color: transparent transparent var(--color-text-secondary) transparent; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 2px; }
       [data-tooltip-position='right']::before { top: 50%; left: 100%; transform: translateY(-50%); margin-left: 7px; }
-      [data-tooltip-position='right']::after { border-color: transparent #1f2937 transparent transparent; top: 50%; left: 100%; transform: translateY(-50%); margin-left: 2px; }
-      .dark [data-tooltip-position='right']::after { border-color: transparent #f9fafb transparent transparent; }
+      [data-tooltip-position='right']::after { border-color: transparent var(--color-text-secondary) transparent transparent; top: 50%; left: 100%; transform: translateY(-50%); margin-left: 2px; }
       [data-tooltip-position='left']::before { top: 50%; right: 100%; transform: translateY(-50%); margin-right: 7px; }
-      [data-tooltip-position='left']::after { border-color: transparent transparent transparent #1f2937; top: 50%; right: 100%; transform: translateY(-50%); margin-right: 2px; }
-      .dark [data-tooltip-position='left']::after { border-color: transparent transparent transparent #f9fafb; }
+      [data-tooltip-position='left']::after { border-color: transparent transparent transparent var(--color-text-secondary); top: 50%; right: 100%; transform: translateY(-50%); margin-right: 2px; }
+      [data-tooltip-position='top'][data-tooltip-align='right']::before, [data-tooltip-position='bottom'][data-tooltip-align='right']::before { left: auto; right: 0; transform: translateX(0); }
 
-      /* Tooltip alignment overrides for edge cases */
-      [data-tooltip-position='top'][data-tooltip-align='right']::before,
-      [data-tooltip-position='bottom'][data-tooltip-align='right']::before {
-          left: auto;
-          right: 0;
-          transform: translateX(0);
-      }
-      
-      /* Allow horizontal scrolling for wide math formulas */
-      .katex-display {
-        overflow-x: auto;
-        overflow-y: hidden;
-        padding-bottom: 0.25rem; /* Give some space for the scrollbar */
-      }
-
-      /* KaTeX / Tailwind CSS Fix */
-      /* Tailwind's base styles can interfere with KaTeX's precise styling. */
-      /* This rule increases specificity to ensure KaTeX fonts are used correctly. */
-      .markdown-body .katex {
-        font: normal 1.21em KaTeX_Main, Times New Roman, serif;
-        line-height: 1.2;
-        text-indent: 0;
-        text-rendering: auto;
-      }
+      .katex-display { overflow-x: auto; overflow-y: hidden; padding-bottom: 0.25rem; }
+      .markdown-body .katex { font: normal 1.21em KaTeX_Main, Times New Roman, serif; line-height: 1.2; text-indent: 0; text-rendering: auto; }
     </style>
-  </head>
-  <body class="bg-white dark:bg-gray-950">
+  <script type="importmap">
+{
+  "imports": {
+    "react/": "https://aistudiocdn.com/react@^19.1.1/",
+    "react": "https://aistudiocdn.com/react@^19.1.1",
+    "@google/genai": "https://aistudiocdn.com/@google/genai@^1.17.0",
+    "react-dom/": "https://aistudiocdn.com/react-dom@^19.1.1/",
+    "react-markdown": "https://aistudiocdn.com/react-markdown@^10.1.0",
+    "remark-gfm": "https://aistudiocdn.com/remark-gfm@^4.0.1",
+    "zustand/": "https://aistudiocdn.com/zustand@^5.0.8/",
+    "zustand": "https://aistudiocdn.com/zustand@^5.0.8",
+    "lucide-react": "https://aistudiocdn.com/lucide-react@^0.542.0",
+    "@monaco-editor/react": "https://aistudiocdn.com/@monaco-editor/react@^4.7.0",
+    "remark-math": "https://aistudiocdn.com/remark-math@^6.0.0",
+    "react-syntax-highlighter/": "https://aistudiocdn.com/react-syntax-highlighter@^15.6.6/",
+    "react-syntax-highlighter": "https://aistudiocdn.com/react-syntax-highlighter@^15.6.6",
+    "rehype-katex": "https://aistudiocdn.com/rehype-katex@^7.0.1",
+    "uuid": "https://aistudiocdn.com/uuid@^12.0.0",
+    "firebase/app": "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js",
+    "firebase/auth": "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js",
+    "firebase/firestore": "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js",
+    "firebase/storage": "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js",
+    "firebase/": "https://aistudiocdn.com/firebase@^12.3.0/"
+  }
+}
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.5.136/pdf.min.mjs" type="module"></script>
+</head>
+  <body class="bg-background text-text-primary">
     <div id="root"></div>
     <script type="module" src="/index.tsx"></script>
   </body>
